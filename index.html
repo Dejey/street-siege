@@ -2943,13 +2943,15 @@ const VMDEF = {
   machete: { hip: [0.24, -0.22, -0.48], ads: [0.24, -0.22, -0.48] },
 };
 const vmGroups = {};
+const MACHETE_PIVOT = new V3(0.34, -0.5, -0.12);   // the shoulder: just off the bottom-right corner of the screen
+const _mE = new THREE.Euler();
 for (const [id, def] of Object.entries(VMDEF)) {
   const g = new THREE.Group(), gun = gunMeshes[id].clone();
   gun.visible = true; gun.position.set(0, 0, 0);
   if (id === 'machete') gun.rotation.set(0, Math.PI / 2, 1.15); else gun.rotation.set(0, Math.PI / 2, 0);
   g.add(gun);
   const H = new V3(0, -0.03, 0.02);
-  const right = vmArm(H, H.clone().add(new V3(0.12, -0.26, 0.32)));
+  const right = vmArm(H, H.clone().add(id === 'machete' ? MACHETE_PIVOT.clone().sub(new V3(...def.hip)) : new V3(0.12, -0.26, 0.32)));
   g.add(right);
   let left = null;
   if (def.L) { const Lh = new V3(...def.L); left = vmArm(Lh, Lh.clone().add(new V3(-0.2, -0.28, 0.3))); g.add(left); }
@@ -2957,7 +2959,8 @@ for (const [id, def] of Object.entries(VMDEF)) {
   g.visible = false; VM.add(g);
   vmGroups[id] = { g, gun, left, def };
 }
-const vmNade = grenadeTemplate.clone(); vmNade.scale.setScalar(1.6); vmNade.add(vmArm(new V3(0, -0.02, 0.02), new V3(0.12, -0.3, 0.3)));
+const vmNade = new THREE.Group();
+{ const gm = grenadeTemplate.clone(); gm.scale.setScalar(1.6); vmNade.add(gm); vmNade.add(vmArm(new V3(0, -0.03, 0.02), new V3(0.16, -0.36, 0.12))); }
 vmNade.traverse(o => { if (o.isMesh) o.castShadow = false; }); vmNade.visible = false; VM.add(vmNade);
 const vmFlash = flashMesh.clone(); vmFlash.visible = false; scene.add(vmFlash);
 const _vmP = new V3(), _vmQ = new THREE.Quaternion();
@@ -2998,16 +3001,21 @@ function updateViewmodel(dt) {
     reach = ease((k - 0.08) / 0.22) * (1 - ease((k - 0.55) / 0.25));
   }
   if (v.left) { v.left.position.set(-0.04 * reach, -0.2 * reach, 0.14 * reach); v.left.rotation.x = 0.6 * reach; }
-  // machete swing: windup top-right, chop across to bottom-left
-  if (P.meleeT >= 0) {
-    const k = P.meleeT / 0.42;
-    const W = { p: [0.28, -0.04, -0.32], r: [0.35, 0.35, -0.75] }, S = { p: [-0.18, -0.26, -0.46], r: [-0.55, -0.35, 1.15] }, I = { p: [x, y, z], r: [rx, ry, rz] };
-    let A, Bp, u;
-    if (k < 0.28) { A = I; Bp = W; u = ease(k / 0.28); } else if (k < 0.55) { A = W; Bp = S; u = ease((k - 0.28) / 0.27); } else { A = S; Bp = I; u = ease((k - 0.55) / 0.45); }
-    [x, y, z] = lerpV(A.p, Bp.p, u); [rx, ry, rz] = lerpV(A.r, Bp.r, u);
+  if (key === 'machete') {
+    // the machete swings from the shoulder (off-screen), so the arm never sweeps into the camera:
+    // wind up to the top-right, chop down across to the bottom-left, recover
+    let e = [0, 0, 0];
+    if (P.meleeT >= 0) {
+      const k = P.meleeT / 0.42, W = [0.32, 0.08, -0.28], S2 = [-0.42, 0.24, 0.92];
+      e = k < 0.28 ? lerpV([0, 0, 0], W, ease(k / 0.28)) : k < 0.55 ? lerpV(W, S2, ease((k - 0.28) / 0.27)) : lerpV(S2, [0, 0, 0], ease((k - 0.55) / 0.45));
+    }
+    _mE.set(e[0] + rx * 0.3 + P.swayY, e[1] + P.swayX, e[2] + rz * 0.5);
+    v.g.position.copy(MACHETE_PIVOT).add(new V3(x, y, z).sub(MACHETE_PIVOT).applyEuler(_mE));
+    v.g.rotation.copy(_mE);
+  } else {
+    v.g.position.set(x, y, z);
+    v.g.rotation.set(rx + P.swayY, ry + P.swayX, rz + P.swayX * 0.6);
   }
-  v.g.position.set(x, y, z);
-  v.g.rotation.set(rx + P.swayY, ry + P.swayX, rz + P.swayX * 0.6);
   // grenade throw: arm cocks back, then whips forward
   vmNade.visible = throwing && !P.thrown;
   if (vmNade.visible) {
