@@ -9,6 +9,7 @@ The hero, guns and neighborhood were modeled in Blender.
 - Pistol, shotgun, assault rifle, machete (slices weak zombies in half), grenades, gun shop between waves
 - Sprint, crouch, slide, wall hops, wall runs, mantling onto cars
 - Low / Medium / High / Ultra graphics, FPS counter on ` or F3
+- Works on phones: touch joystick, drag to look, on-screen buttons (play in landscape)
 
 ## Co-op multiplayer
 

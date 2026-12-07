@@ -160,6 +160,45 @@
   #mplist { margin: 6px 0 12px; }
   .mpp { font-size: 18px; margin: 3px 0; }
   .mpp b { color: var(--gold); font-size: 13px; letter-spacing: 2px; }
+  /* ---------- mobile ---------- */
+  .mobonly { display: none; }
+  .mobile .mobonly { display: block; }
+  .mobile .keys { display: none; }
+  #touchui { position: fixed; inset: 0; z-index: 7; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #joyzone { position: absolute; left: 0; top: 28%; width: 42%; bottom: 0; }
+  #lookzone { position: absolute; right: 0; top: 0; width: 58%; bottom: 0; }
+  #joy { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; background: rgba(255, 255, 255, .08); border: 2px solid rgba(255, 255, 255, .3); pointer-events: none; }
+  #joyknob { position: absolute; left: 38px; top: 38px; width: 54px; height: 54px; border-radius: 50%; background: rgba(255, 255, 255, .45); }
+  .tb { position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); background: rgba(10, 14, 20, .45); color: #fff; font: 700 13px Rajdhani, sans-serif; letter-spacing: 1px; touch-action: none; padding: 0; }
+  .tb.big { width: 98px; height: 98px; font-size: 18px; background: rgba(200, 40, 30, .5); }
+  .tb.sm { width: 52px; height: 52px; font-size: 11px; }
+  .tb.on { background: rgba(255, 255, 255, .35); }
+  .tb.lit { border-color: var(--gold); color: var(--gold); }
+  #tb-fire { right: 26px; bottom: 56px; }
+  #tb-aim { right: 140px; bottom: 36px; }
+  #tb-jump { right: 44px; bottom: 168px; }
+  #tb-crouch { right: 150px; bottom: 116px; }
+  #tb-reload { left: calc(50% - 118px); bottom: 10px; } #tb-swap { left: calc(50% - 58px); bottom: 10px; } #tb-nade { left: calc(50% + 2px); bottom: 10px; } #tb-melee { left: calc(50% + 62px); bottom: 10px; }
+  #tb-shop { left: 50%; top: 96px; transform: translateX(-50%); width: 96px; border-radius: 12px; border-color: var(--gold); color: var(--gold); }
+  #tb-pause { left: 10px; top: 10px; width: 44px; height: 44px; }
+  .mobile #radar { width: 108px; height: 108px; top: 10px; right: 10px; }
+  .mobile #hpbox { left: 60px; top: 8px; bottom: auto; transform: scale(.62); transform-origin: top left; }
+  .mobile #ammobox { left: 60px; top: 78px; right: auto; bottom: auto; transform: scale(.62); transform-origin: top left; }
+  .mobile #wavebox { top: 4px; transform: translateX(-50%) scale(.72); transform-origin: top center; }
+  .mobile #bossbar { top: 64px; width: 300px; }
+  .mobile #feed { top: 170px; transform: scale(.8); transform-origin: top left; }
+  .mobile #hint { bottom: auto; top: 140px; font-size: 14px; }
+  .mobile #banner { font-size: 56px; top: 22%; }
+  .mobile .title { font-size: 44px; }
+  .mobile #menu { overflow-y: auto; align-items: center; }
+  .mobile .tag { font-size: 14px; margin: 6px 0 12px; }
+  .mobile #menu .wrap { margin-left: 4vw; }
+  .mobile .btn { font-size: 18px; padding: 6px 18px 4px; margin: 4px; }
+  .mobile #shop .panel { width: 96vw; padding: 12px 14px; }
+  .mobile #shop .item { padding: 8px 10px; } .mobile .item .ic { display: none; }
+  .mobile #shopgrid { gap: 6px; }
+  #rotate { display: none; }
+  @media (orientation: portrait) { .mobile #rotate { display: flex; position: fixed; inset: 0; z-index: 60; background: #05080c; color: #fff; flex-direction: column; align-items: center; justify-content: center; font: 700 22px Rajdhani, sans-serif; gap: 12px; } #rotate div { font-size: 70px; } }
   #screenblood { position: absolute; inset: 0; overflow: hidden; }
   .sb { position: absolute; transform: translate(-50%, -50%); border-radius: 46% 54% 50% 50% / 55% 45% 55% 45%;
     background: radial-gradient(circle at 45% 40%, rgba(120,0,0,.95) 0 30%, rgba(90,0,0,.8) 45%, rgba(70,0,0,0) 70%);
@@ -202,6 +241,7 @@
     <h1 class="title">STREET<span>SIEGE</span></h1>
     <div class="tag">The dead have come to the neighborhood. Grab a gun, hold the street, and see how many waves you can survive.</div>
     <button class="btn" id="playbtn">PLAY</button><button class="btn ghost gfxbtn">GRAPHICS: MEDIUM</button><button class="btn ghost viewbtn">VIEW: FIRST PERSON</button><br><button class="btn green" id="mpbtn">MULTIPLAYER</button><span class="best" id="bestline"></span>
+    <div class="tag mobonly">Left thumb moves (push all the way to sprint) · right thumb looks · hold FIRE and drag to aim while shooting</div>
     <div class="keys glass">
       <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</div>
       <div><kbd>SHIFT</kbd> sprint &nbsp;<kbd>SPACE</kbd> jump</div>
@@ -293,7 +333,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const angLerp = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; };
 
 // ================= renderer / scene =================
-const QUALITY = { level: ['low', 'medium', 'high', 'ultra'].includes(localStorage.getItem('streetSiegeGfx')) ? localStorage.getItem('streetSiegeGfx') : 'high', guard: 0 };
+const QUALITY = { level: ['low', 'medium', 'high', 'ultra'].includes(localStorage.getItem('streetSiegeGfx')) ? localStorage.getItem('streetSiegeGfx') : (matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches ? 'medium' : 'high'), guard: 0 };   // phones start on medium
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 renderer.setSize(innerWidth, innerHeight);
@@ -2311,7 +2351,7 @@ function clearBlood() {
   for (const o of pools) { scene.remove(o.m); o.m.material.dispose(); } pools.length = 0;
 }
 function startGame() {
-  initAudio(); clearBlood(); clearSpecials();
+  initAudio(); clearBlood(); clearSpecials(); mobileStart();
   camera.fov = 70; camera.updateProjectionMatrix();
   for (const z of [...zombies]) removeZombie(z);
   for (const k of pickups) scene.remove(k.g); pickups.length = 0;
@@ -2561,7 +2601,7 @@ function updatePlayer(dt) {
   P.model.rotation.x = 0;
   const w = WEAPONS[P.weapon];
   _fw.set(Math.sin(P.yaw), 0, Math.cos(P.yaw)); _rt.set(-Math.cos(P.yaw), 0, Math.sin(P.yaw));
-  const mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), mz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  const mx = clamp((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + MOB.mx, -1, 1), mz = clamp((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + MOB.mz, -1, 1);
   const crouchKey = !!keys.KeyC;
   const hs0 = Math.hypot(P.vel.x, P.vel.z);
   // sprint + crouch = slide
@@ -2570,13 +2610,13 @@ function updatePlayer(dt) {
   }
   P.crouchHeld = crouchKey;
   const shooting = mouseDown && !w.melee;
-  P.sprint = !!keys.ShiftLeft && mz > 0 && !P.ads && P.meleeT < 0 && P.throwT < 0 && !crouchKey && P.slideT <= 0 && !shooting && P.reloadT <= 0;
+  P.sprint = (!!keys.ShiftLeft || MOB.sprint) && mz > 0 && !P.ads && P.meleeT < 0 && P.throwT < 0 && !crouchKey && P.slideT <= 0 && !shooting && P.reloadT <= 0;
   P.crouch = (crouchKey || P.slideT > 0) && !P.sprint;
   P.crouchW = lerp(P.crouchW, P.crouch && P.slideT <= 0 ? 1 : 0, 1 - Math.exp(-12 * dt));
   P.slideW = lerp(P.slideW, P.slideT > 0 ? 1 : 0, 1 - Math.exp(-14 * dt));
   const speed = P.sprint ? 7.4 : P.crouch ? 2.3 : P.ads ? 2.8 : 4.6;
   const wish = new V3().addScaledVector(_fw, mz).addScaledVector(_rt, mx);
-  if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
+  { const wl = wish.length(); if (wl > 0) wish.multiplyScalar(speed / Math.max(1, wl)); }   // analog stick: partial push = slower
   if (P.slideT > 0) {
     P.slideT -= dt;
     const k = clamp(P.slideT / 0.8, 0, 1), v = 2.5 + 6.5 * k * k;
@@ -3468,6 +3508,95 @@ $('mpjoin').onclick = () => { const n = $('mpname').value.trim() || 'Survivor'; 
 $('mpstart').onclick = () => { MP.send({ t: 'start' }); $('mppanel').classList.add('hidden'); startGame(); };
 $('mpleave').onclick = () => { if (MP.ws) MP.ws.close(); };
 $('mpclose').onclick = () => $('mppanel').classList.add('hidden');
+
+// ================= mobile: touch controls =================
+// floating joystick on the left, drag anywhere on the right to look, buttons for everything else
+const MOBILE = (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1) && !matchMedia('(pointer: fine)').matches;
+const MOB = { mx: 0, mz: 0, sprint: false };
+if (MOBILE) {
+  document.body.classList.add('mobile');
+  const ui = document.createElement('div'); ui.id = 'touchui'; ui.className = 'hidden';
+  ui.innerHTML = `
+    <div id="joyzone"></div><div id="lookzone"></div>
+    <div id="joy" class="hidden"><div id="joyknob"></div></div>
+    <button class="tb big" id="tb-fire">FIRE</button>
+    <button class="tb" id="tb-aim">AIM</button>
+    <button class="tb" id="tb-jump">JUMP</button>
+    <button class="tb" id="tb-crouch">CROUCH</button>
+    <button class="tb sm" id="tb-reload">R</button>
+    <button class="tb sm" id="tb-swap">SWAP</button>
+    <button class="tb sm" id="tb-nade">NADE</button>
+    <button class="tb sm" id="tb-melee">CUT</button>
+    <button class="tb sm" id="tb-shop">SHOP</button>
+    <button class="tb sm" id="tb-pause">II</button>`;
+  document.body.appendChild(ui);
+  const rot = document.createElement('div'); rot.id = 'rotate'; rot.innerHTML = '<div>&#8635;</div>Turn your phone sideways'; document.body.appendChild(rot);
+  const $t = id => document.getElementById(id);
+  const stop = e => { e.preventDefault(); e.stopPropagation(); };
+  // joystick
+  let joyId = null, jx = 0, jy = 0;
+  const joy = $t('joy'), knob = $t('joyknob'), R = 58;
+  $t('joyzone').addEventListener('pointerdown', e => { stop(e); joyId = e.pointerId; jx = e.clientX; jy = e.clientY; joy.style.left = jx + 'px'; joy.style.top = jy + 'px'; joy.classList.remove('hidden'); e.target.setPointerCapture(e.pointerId); });
+  $t('joyzone').addEventListener('pointermove', e => {
+    if (e.pointerId !== joyId) return; stop(e);
+    let dx = e.clientX - jx, dy = e.clientY - jy; const d = Math.hypot(dx, dy);
+    if (d > R) { dx *= R / d; dy *= R / d; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    MOB.mx = dx / R; MOB.mz = -dy / R;
+    MOB.sprint = d > R * 1.05 && MOB.mz > 0.7;   // push past the edge to sprint
+  });
+  const joyEnd = e => { if (e.pointerId !== joyId) return; joyId = null; MOB.mx = MOB.mz = 0; MOB.sprint = false; knob.style.transform = ''; joy.classList.add('hidden'); };
+  $t('joyzone').addEventListener('pointerup', joyEnd); $t('joyzone').addEventListener('pointercancel', joyEnd);
+  // look: drag on the right side (also while holding FIRE)
+  const looks = new Map();
+  const lookStart = e => { looks.set(e.pointerId, [e.clientX, e.clientY]); };
+  const lookMove = e => {
+    const l = looks.get(e.pointerId); if (!l || G.state !== 'playing' || G.shop) return;
+    const s = 0.0055 * (P.ads ? 0.55 : 1) * (720 / Math.max(innerHeight, 320));
+    P.yaw -= (e.clientX - l[0]) * s; P.pitch = clamp(P.pitch - (e.clientY - l[1]) * s, -1.1, 1.05);
+    P.swayX = clamp(P.swayX - (e.clientX - l[0]) * 0.0006, -0.08, 0.08);
+    l[0] = e.clientX; l[1] = e.clientY;
+  };
+  const lookEnd = e => looks.delete(e.pointerId);
+  const lz = $t('lookzone');
+  lz.addEventListener('pointerdown', e => { stop(e); lz.setPointerCapture(e.pointerId); lookStart(e); });
+  lz.addEventListener('pointermove', e => { stop(e); lookMove(e); });
+  lz.addEventListener('pointerup', lookEnd); lz.addEventListener('pointercancel', lookEnd);
+  // buttons
+  const btn = (id, down, up, look) => {
+    const b = $t(id);
+    b.addEventListener('pointerdown', e => { stop(e); b.setPointerCapture(e.pointerId); b.classList.add('on'); initAudio(); down && down(); if (look) lookStart(e); });
+    b.addEventListener('pointermove', e => { if (look) { stop(e); lookMove(e); } });
+    const end = e => { b.classList.remove('on'); up && up(); if (look) lookEnd(e); };
+    b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
+  };
+  btn('tb-fire', () => { mouseDown = true; clickQueued = true; }, () => { mouseDown = false; }, true);
+  btn('tb-aim', () => { P.ads = !P.ads; $t('tb-aim').classList.toggle('lit', P.ads); });
+  btn('tb-jump', () => { keys.Space = true; }, () => { keys.Space = false; });
+  btn('tb-crouch', () => { keys.KeyC = true; }, () => { keys.KeyC = false; });
+  btn('tb-reload', () => startReload());
+  btn('tb-swap', () => { const own = ORDER.filter(id => P.owned[id]); switchWeapon(own[(own.indexOf(P.weapon) + 1) % own.length]); });
+  btn('tb-nade', () => throwNade());
+  btn('tb-melee', () => startMelee(true));
+  btn('tb-shop', () => { G.shop ? closeShop() : openShop(); });
+  btn('tb-pause', () => { G.paused = true; $('pause').classList.remove('hidden'); });
+  // show the controls only while playing
+  setInterval(() => {
+    const play = G.state === 'playing' && !G.paused && !G.shop;
+    ui.classList.toggle('hidden', !play);
+    $t('tb-shop').classList.toggle('hidden', G.phase !== 'break' || G.wave === 0);
+  }, 200);
+  // no pointer lock on phones: go fullscreen instead
+  fakeLock = true;
+  $('resumebtn').onclick = () => { G.paused = false; $('pause').classList.add('hidden'); };
+}
+function mobileStart() {
+  if (!MOBILE) return;
+  fakeLock = true;
+  const el = document.documentElement;
+  try { (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el)?.catch?.(() => {}); } catch (e) {}
+  try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch (e) {}
+}
 
 // ================= boot =================
 resetPlayer();
