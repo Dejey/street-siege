@@ -11,13 +11,7 @@ The hero, guns and neighborhood were modeled in Blender.
 - Low / Medium / High / Ultra graphics, FPS counter on ` or F3
 - Works on phones: touch joystick, drag to look, on-screen buttons (play in landscape)
 
-## Co-op multiplayer
+## Co-op parties
 
-Multiplayer needs the small game server, so it works when you run the game yourself:
-
-```
-npm install
-node server.js
-```
-
-Then open the address it prints. Friends on the same Wi-Fi open the LAN address it shows and join the same room code.
+Click **MULTIPLAYER → CREATE PARTY**, then send friends the party code or the invite link.
+They join from anywhere (players connect directly with WebRTC; no server to run). Up to 8 players.

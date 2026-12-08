@@ -158,6 +158,10 @@
   .mprow label { width: 70px; text-align: right; font-size: 14px; letter-spacing: 2px; opacity: .7; }
   .mprow input { width: 240px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, .35); color: #fff; font: 700 18px Rajdhani, sans-serif; text-transform: none; }
   #mplist { margin: 6px 0 12px; }
+  #mproom { font-size: 22px; letter-spacing: 3px; opacity: .85; }
+  #mproom span { display: block; font-size: 64px; line-height: 1; color: var(--gold); letter-spacing: 10px; }
+  .mpor { margin: 12px 0 2px; font-size: 14px; opacity: .6; letter-spacing: 1px; }
+  .mprow .btn { margin: 0; padding: 8px 22px 6px; font-size: 22px; }
   .mpp { font-size: 18px; margin: 3px 0; }
   .mpp b { color: var(--gold); font-size: 13px; letter-spacing: 2px; }
   /* ---------- mobile ---------- */
@@ -261,17 +265,21 @@
 
 <div id="mppanel" class="screen hidden">
   <div class="panel glass" style="min-width:520px">
-    <h2>CO-OP</h2>
-    <div class="sub">Play with friends on the same Wi-Fi: everyone opens the game from the host's address and joins the same room code.</div>
-    <div class="mprow"><label>NAME</label><input id="mpname" maxlength="14"></div>
-    <div class="mprow"><label>ROOM</label><input id="mpcode" maxlength="12"></div>
-    <button class="btn" id="mpjoin">JOIN ROOM</button>
+    <h2>PARTY</h2>
+    <div class="sub">Make a party and send friends the code or invite link. They can join from anywhere.</div>
+    <div class="mprow"><label>NAME</label><input id="mpname" maxlength="14" placeholder="your name"></div>
+    <div id="mpsetup">
+      <button class="btn green" id="mpcreate">CREATE PARTY</button>
+      <div class="mpor">or join a friend's party</div>
+      <div class="mprow"><label>CODE</label><input id="mpcode" maxlength="8" placeholder="party code"><button class="btn" id="mpjoin">JOIN</button></div>
+    </div>
     <div id="mpstatus" class="sub" style="margin:10px 0 4px"></div>
-    <div id="mproom" class="bebas" style="font-size:26px;color:var(--gold)"></div>
+    <div id="mproom" class="bebas"></div>
+    <button class="btn ghost hidden" id="mpcopy">COPY INVITE LINK</button>
     <div id="mplist"></div>
     <button class="btn green hidden" id="mpstart">START GAME</button>
     <div id="mpwait" class="sub hidden">Waiting for the host to start...</div>
-    <button class="btn ghost hidden" id="mpleave">LEAVE ROOM</button>
+    <button class="btn ghost hidden" id="mpleave">LEAVE PARTY</button>
     <button class="btn ghost" id="mpclose">BACK</button>
   </div>
 </div>
@@ -306,6 +314,7 @@
   </div>
 </div>
 
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -2491,8 +2500,9 @@ function setQuality(level, keepGuard) {
   if (typeof resCap === 'function' && resScale > resCap()) { resScale = resCap(); applyRes(); }
   document.querySelectorAll('.gfxbtn').forEach(b => b.textContent = 'GRAPHICS: ' + level.toUpperCase());
 }
-const LEVELS = ['low', 'medium', 'high'];
-document.querySelectorAll('.gfxbtn').forEach(b => b.onclick = () => setQuality(LEVELS[(LEVELS.indexOf(QUALITY.level) + 1) % 3]));
+const LEVELS = ['low', 'medium', 'high', 'ultra'];
+document.querySelectorAll('.gfxbtn').forEach(b => b.onclick = () => setQuality(LEVELS[(LEVELS.indexOf(QUALITY.level) + 1) % LEVELS.length]));
+function applyGuard() { setQuality(QUALITY.level, true); killFeed('<b>AUTO</b> graphics eased off to keep it smooth'); }
 setQuality(QUALITY.level);
 document.querySelectorAll('.viewbtn').forEach(b => b.onclick = () => setView(!P.fp));
 $('quitbtn').onclick = () => toMenu();
@@ -3303,7 +3313,7 @@ function loop(now) {
 // Everyone simulates their own player and streams it; clients send their hits to the host, which decides kills.
 const MP = {
   on: false, ws: null, id: 0, host: 0, room: '', name: '', isClient: false, remotes: new Map(), sendT: 0, snapT: 0, overT: 0,
-  send(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); },
+  send() {},
 };
 let ZID = 0;
 const ZT_LIST = Object.keys(ZTYPES), ST_LIST = ['rise', 'walk', 'attack', 'down', 'dead', 'spit'];
@@ -3493,29 +3503,118 @@ function mpMessage(m) {
     case 'over': if (G.state === 'playing') gameOver(); break;
   }
 }
-function mpConnect(name, room) {
-  if (MP.ws) MP.ws.close();
-  MP.name = name; $('mpstatus').textContent = 'Connecting...';
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  MP.ws = ws;
-  ws.onopen = () => { MP.on = true; ws.send(JSON.stringify({ t: 'join', name, room })); $('mpstatus').textContent = 'Connected'; };
-  ws.onmessage = e => { try { mpMessage(JSON.parse(e.data)); } catch (err) { console.warn(err); } };
-  ws.onclose = () => { const was = MP.on; MP.on = false; MP.isClient = false; for (const id of [...MP.remotes.keys()]) removeRemote(id); if (was) { $('mpstatus').textContent = 'Disconnected'; killFeed('<b>Disconnected</b> from the room'); } renderLobby([]); };
-  ws.onerror = () => { $('mpstatus').textContent = 'Could not reach the game server. Start it with: node server.js'; };
+// ---- parties: direct player-to-player connections (WebRTC via PeerJS), no server to run ----
+// The host's browser is the hub: friends connect to it with the party code and it relays messages between them.
+const PEER_PREFIX = 'streetsiege-v1-';
+let peer = null;
+const HUB = { conns: new Map(), names: new Map(), next: 2 };
+const setStatus = t => { $('mpstatus').textContent = t; };
+const partyCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
+function mpReset() {
+  if (peer) { try { peer.destroy(); } catch (e) {} }
+  peer = null; MP.conn = null; MP.on = false; MP.isClient = false; MP.id = 0; MP.host = 0; MP.room = '';
+  HUB.conns.clear(); HUB.names.clear(); HUB.next = 2;
+  for (const id of [...MP.remotes.keys()]) removeRemote(id);
+  renderLobby([]);
 }
+MP.send = function (m) {
+  if (!MP.on) return;
+  m.from = MP.id;
+  if (!MP.isClient) { for (const [pid, c] of HUB.conns) if (c.open && (!m.to || m.to === pid)) c.send(m); }
+  else if (MP.conn && MP.conn.open) MP.conn.send(m);
+};
+function hubRoster() {
+  const players = [...HUB.names].map(([id, name]) => ({ id, name }));
+  const base = { t: 'roster', host: 1, players, room: MP.room, from: 1 };
+  for (const [pid, c] of HUB.conns) if (c.open) c.send({ ...base, you: pid });
+  mpMessage({ ...base, you: 1 });
+}
+function hubReceive(conn, m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'join') {
+    if (HUB.conns.size >= 7) { conn.send({ t: 'full' }); return; }
+    conn.pid = HUB.next++; HUB.conns.set(conn.pid, conn); HUB.names.set(conn.pid, String(m.name || 'Player').slice(0, 14));
+    hubRoster(); return;
+  }
+  if (!conn.pid) return;
+  m.from = conn.pid;
+  if (m.to && m.to !== 1) { const c = HUB.conns.get(m.to); if (c && c.open) c.send(m); return; }
+  if (!m.to) for (const [pid, c] of HUB.conns) if (pid !== conn.pid && c.open) c.send(m);
+  mpMessage(m);
+}
+function partyCreate(name, tries = 0) {
+  if (typeof Peer === 'undefined') { setStatus('Could not load the party service. Check your internet connection.'); return; }
+  mpReset(); MP.name = name;
+  const code = partyCode();
+  setStatus('Creating party...');
+  peer = new Peer(PEER_PREFIX + code, { debug: 0 });
+  peer.on('open', () => {
+    MP.on = true; MP.id = 1; MP.host = 1; MP.isClient = false; MP.room = code;
+    HUB.names.set(1, name); hubRoster();
+    setStatus('Party ready! Send your friends the code or the invite link.');
+  });
+  peer.on('connection', conn => {
+    conn.on('data', m => hubReceive(conn, m));
+    conn.on('close', () => { if (conn.pid) { HUB.conns.delete(conn.pid); HUB.names.delete(conn.pid); hubRoster(); } });
+  });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });   // keep the code reachable for late joiners
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id' && tries < 3) partyCreate(name, tries + 1);
+    else setStatus('Party problem: ' + (e.type || e.message));
+  });
+}
+function partyJoin(name, code) {
+  if (typeof Peer === 'undefined') { setStatus('Could not load the party service. Check your internet connection.'); return; }
+  code = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!code) { setStatus('Type the party code first.'); return; }
+  mpReset(); MP.name = name;
+  setStatus('Joining party ' + code + '...');
+  peer = new Peer(undefined, { debug: 0 });
+  peer.on('open', () => {
+    const conn = peer.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
+    MP.conn = conn;
+    conn.on('open', () => { MP.on = true; MP.isClient = true; conn.send({ t: 'join', name }); setStatus('You joined party ' + code); });
+    conn.on('data', m => mpMessage(m));
+    conn.on('close', () => { if (MP.on) { killFeed('<b>Party ended</b> (the host left)'); mpReset(); setStatus('The host left the party.'); } });
+    setTimeout(() => { if (!MP.on && MP.conn === conn) setStatus("Couldn't reach party " + code + '. Check the code and try again.'); }, 10000);
+  });
+  peer.on('error', e => setStatus(e.type === 'peer-unavailable' ? 'No party found with code ' + code + '.' : 'Connection problem: ' + (e.type || e.message)));
+}
+const inviteLink = () => location.origin + location.pathname + '?party=' + MP.room;
 function renderLobby(players) {
   const list = $('mplist'); if (!list) return;
-  list.innerHTML = players.map(p => `<div class="mpp"><span style="color:#${new THREE.Color(PCOLORS[p.id % PCOLORS.length]).getHexString()}">&#9679;</span> ${p.name}${p.id === MP.id ? ' (you)' : ''}${p.id === MP.host ? ' <b>HOST</b>' : ''}</div>`).join('');
-  $('mproom').textContent = MP.room ? 'ROOM ' + MP.room : '';
-  $('mpstart').classList.toggle('hidden', !(MP.on && !MP.isClient));
-  $('mpwait').classList.toggle('hidden', !(MP.on && MP.isClient));
-  $('mpleave').classList.toggle('hidden', !MP.on);
+  const inParty = MP.on;
+  list.innerHTML = players.map(p => `<div class="mpp"><span style="color:#${new THREE.Color(PCOLORS[p.id % PCOLORS.length]).getHexString()}">&#9679;</span> ${p.name.replace(/</g, '&lt;')}${p.id === MP.id ? ' (you)' : ''}${p.id === MP.host ? ' <b>HOST</b>' : ''}</div>`).join('');
+  $('mproom').innerHTML = inParty && MP.room ? 'PARTY CODE <span>' + MP.room + '</span>' : '';
+  $('mpsetup').classList.toggle('hidden', inParty);
+  $('mpcopy').classList.toggle('hidden', !(inParty && !MP.isClient));
+  $('mpstart').classList.toggle('hidden', !(inParty && !MP.isClient));
+  $('mpwait').classList.toggle('hidden', !(inParty && MP.isClient));
+  $('mpleave').classList.toggle('hidden', !inParty);
 }
-$('mpbtn').onclick = () => { $('mppanel').classList.remove('hidden'); $('mpname').value ||= localStorage.getItem('streetSiegeName') || 'Survivor' + Math.floor(Math.random() * 90 + 10); $('mpcode').value ||= Math.random().toString(36).slice(2, 6).toUpperCase(); renderLobby([]); };
-$('mpjoin').onclick = () => { const n = $('mpname').value.trim() || 'Survivor'; localStorage.setItem('streetSiegeName', n); initAudio(); mpConnect(n, $('mpcode').value.trim()); };
+const myName = () => { const n = $('mpname').value.trim() || 'Survivor'; localStorage.setItem('streetSiegeName', n); return n; };
+$('mpbtn').onclick = () => { $('mppanel').classList.remove('hidden'); $('mpname').value ||= localStorage.getItem('streetSiegeName') || 'Survivor' + Math.floor(Math.random() * 90 + 10); renderLobby(MP.on ? [...HUB.names].map(([id, name]) => ({ id, name })) : []); };
+$('mpcreate').onclick = () => { initAudio(); partyCreate(myName()); };
+$('mpjoin').onclick = () => { initAudio(); partyJoin(myName(), $('mpcode').value); };
+$('mpcopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(inviteLink()); setStatus('Invite link copied! Paste it to your friends.'); }
+  catch (e) { prompt('Copy this invite link:', inviteLink()); }
+};
 $('mpstart').onclick = () => { MP.send({ t: 'start' }); $('mppanel').classList.add('hidden'); startGame(); };
-$('mpleave').onclick = () => { if (MP.ws) MP.ws.close(); };
+$('mpleave').onclick = () => { mpReset(); setStatus('You left the party.'); };
 $('mpclose').onclick = () => $('mppanel').classList.add('hidden');
+// opened from an invite link: fill in the code and ask for a name
+{
+  const inv = new URLSearchParams(location.search).get('party');
+  if (inv) {
+    $('mppanel').classList.remove('hidden');
+    $('mpname').value = localStorage.getItem('streetSiegeName') || '';
+    $('mpcode').value = inv.toUpperCase();
+    setStatus("You're invited to party " + inv.toUpperCase() + '! Type your name and press JOIN.');
+    renderLobby([]);
+  }
+}
+
 
 // ================= mobile: touch controls =================
 // floating joystick on the left, drag anywhere on the right to look, buttons for everything else
