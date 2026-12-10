@@ -5,7 +5,7 @@
 <title>Street Siege</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Permanent+Marker&family=Special+Elite&display=swap" rel="stylesheet">
 <style>
   :root { --blue: #3a86ff; --blue2: #1b4fb8; --green: #8dff4a; --red: #ff3b30; --gold: #ffd257; --glass: rgba(8, 12, 18, .62); --line: rgba(255, 255, 255, .14); }
   * { box-sizing: border-box; }
@@ -209,6 +209,143 @@
     filter: blur(1px); animation: sbfade 2.6s ease-in forwards; }
   @keyframes sbfade { 0% { transform: translate(-50%, -50%) scale(.6); } 8% { transform: translate(-50%, -50%) scale(1); } 100% { transform: translate(-50%, -38%) scale(1.05); opacity: 0; } }
   #vign { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(190, 0, 0, .75) 100%); opacity: 0; }
+
+  /* =================== HAND-MADE SURVIVOR LOOK (overrides) ===================
+     duct tape, cardboard, paper notes, spray-paint stencils, marker. no glass, no glow, no gradients. */
+  :root { --ink: #1c1915; --paper: #e9dfc6; --card: #b58e5c; --spray: #c3261c; --olive: #56602f; --tape: #2b2a28; --marker-y: #f1cf3f;
+    --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  html, body { font-family: 'Special Elite', 'Courier New', monospace; font-weight: 400; }
+  .bebas { font-family: 'Black Ops One', Impact, sans-serif; letter-spacing: 1px; }
+  .glass { background: var(--tape) var(--noise); border: 0; border-radius: 0; backdrop-filter: none; box-shadow: 3px 4px 0 rgba(0, 0, 0, .35);
+    clip-path: polygon(0 4%, 3% 0, 30% 3%, 62% 0, 97% 2%, 100% 0, 99% 30%, 100% 62%, 98% 100%, 70% 97%, 36% 100%, 4% 97%, 0 100%, 1% 60%); }
+  kbd { background: transparent; border: 2px solid currentColor; border-radius: 3px; border-bottom-width: 2px; font: 400 15px 'Permanent Marker', cursive; padding: 0 6px; min-width: 22px; transform: rotate(-2deg); display: inline-block; }
+
+  /* ---- buttons: stencil spray on scrap ---- */
+  .btn { font-family: 'Black Ops One', Impact, sans-serif; font-size: 26px; letter-spacing: 2px; border-radius: 0; padding: 10px 30px 8px;
+    background: var(--spray) var(--noise); color: #f4ead3; box-shadow: 4px 4px 0 var(--ink); transform: rotate(-1deg);
+    clip-path: polygon(1% 6%, 99% 0, 100% 92%, 2% 100%); transition: transform .06s; filter: none; }
+  .btn:hover { filter: none; transform: rotate(-1deg) translate(-1px, -1px); box-shadow: 5px 5px 0 var(--ink); }
+  .btn:active { transform: rotate(-1deg) translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+  .btn.green { background: var(--olive) var(--noise); box-shadow: 4px 4px 0 var(--ink); transform: rotate(1deg); }
+  .btn.ghost { background: transparent; color: inherit; box-shadow: none; border: 3px solid currentColor; clip-path: none; font-size: 20px; transform: rotate(.5deg); }
+
+  /* ---- paper notes for every pop-up screen ---- */
+  .screen { background: rgba(10, 9, 7, .62); }
+  .panel.glass, #shop .panel, #pause .panel, #over .panel, #mppanel .panel { background: var(--paper) var(--noise); color: var(--ink); clip-path: none;
+    box-shadow: 6px 8px 0 rgba(0, 0, 0, .45); transform: rotate(-.8deg); position: relative; border-radius: 0; }
+  .panel.glass::before, .panel.glass::after { content: ''; position: absolute; top: -14px; width: 110px; height: 30px; background: rgba(226, 214, 170, .78); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+  .panel.glass::before { left: 18px; transform: rotate(-6deg); }
+  .panel.glass::after { right: 18px; transform: rotate(5deg); }
+  .panel h2 { font-family: 'Black Ops One', Impact, sans-serif; color: var(--ink); letter-spacing: 3px; }
+  .panel .sub, .panel .sub b { color: #3a342b; opacity: 1; }
+  .panel .btn.ghost { color: var(--ink); }
+
+  /* ---- main menu: a cardboard sign ---- */
+  #menu { background: linear-gradient(90deg, rgba(8, 7, 5, .55), rgba(8, 7, 5, 0) 62%); }
+  #menu .wrap { background: var(--card) var(--noise); color: var(--ink); padding: 26px 30px 22px; box-shadow: 8px 10px 0 rgba(0, 0, 0, .45); transform: rotate(-1.2deg); position: relative;
+    clip-path: polygon(0 2%, 4% 0, 52% 1%, 100% 0, 99% 48%, 100% 100%, 46% 99%, 2% 100%, 1% 50%); }
+  #menu .wrap::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(0, 0, 0, .05) 0 2px, transparent 2px 9px); pointer-events: none; }
+  .title { font-family: 'Black Ops One', Impact, sans-serif; color: var(--ink); text-shadow: none; letter-spacing: 4px; line-height: .9; }
+  .title span { color: var(--spray); text-shadow: none; transform: rotate(-2deg); display: inline-block; }
+  .tag { font-family: 'Permanent Marker', cursive; color: #2c241a; opacity: 1; font-size: 19px; line-height: 1.25; }
+  .keys.glass { background: var(--paper) var(--noise); color: var(--ink); clip-path: none; transform: rotate(1deg); box-shadow: 3px 4px 0 rgba(0, 0, 0, .3);
+    background-image: var(--noise), repeating-linear-gradient(transparent 0 25px, rgba(60, 90, 160, .25) 25px 26px); font-family: 'Permanent Marker', cursive; }
+  .keys div { font-size: 13px; opacity: 1; white-space: normal; line-height: 1.35; }
+  .keys.glass { gap: 5px 16px; padding: 10px 14px; margin: 14px 0 6px; }
+  .keys kbd, .panel kbd, #hint kbd { color: inherit; font-size: 13px; }
+  .title { font-size: 84px; }
+  #menu .wrap { padding: 20px 26px 16px; max-width: 560px; }
+  .tag { margin: 10px 0 16px; font-size: 17px; }
+  .best { color: var(--ink); opacity: 1; font-family: 'Permanent Marker', cursive; }
+  .best b { font-family: 'Black Ops One', sans-serif; color: var(--spray); }
+  #menu .btn.ghost { color: var(--ink); }
+
+  /* ---- HUD: duct tape strips + stencil numbers ---- */
+  #hud { text-shadow: none; }
+  #wavebox { padding: 6px 18px 8px; }
+  #wave { font-family: 'Black Ops One', sans-serif; color: var(--spray); letter-spacing: 3px; }
+  #wave.calm { color: var(--marker-y); }
+  #waveprog { border-radius: 0; height: 6px; background: rgba(255, 255, 255, .12); }
+  #waveprogfill, #waveprogfill.calm { background: var(--spray); }
+  #waveprogfill.calm { background: var(--marker-y); }
+  #left { font-family: 'Special Elite', monospace; letter-spacing: 1px; color: #e9dfc6; text-transform: none; }
+  #hpbar { border-radius: 0; height: 18px; background: #151412; }
+  #hpfill { background: #7fb341; }
+  #hpfill.low { background: var(--spray); }
+  .hprow svg { filter: none; fill: var(--spray); }
+  #hptext, #pts, #ammo { font-family: 'Black Ops One', sans-serif; }
+  #pts { color: var(--marker-y); }
+  #kills, #wname { font-family: 'Special Elite', monospace; color: #e9dfc6; opacity: .9; }
+  #ammo { color: #f2ead8; }
+  #ammo.low { color: #ff5a3c; }
+  #pips i { border-radius: 0; background: #d9b44a; }
+  #slots div { border-radius: 0; border: 2px solid rgba(233, 223, 198, .3); background: transparent; }
+  #slots div.on { border-color: var(--marker-y); background: rgba(241, 207, 63, .1); }
+  #wicon svg { filter: none; fill: #e9dfc6; }
+  #nades i { border-radius: 3px; background: var(--olive); border-color: #c9d08a; }
+  #radar { border: 3px solid var(--ink); background: rgba(30, 32, 24, .72); box-shadow: 3px 4px 0 rgba(0, 0, 0, .35); }
+  #bossname { font-family: 'Black Ops One', sans-serif; color: #e9dfc6; }
+  #bossbar .bar { border-radius: 0; border: 2px solid var(--ink); background: #151412; }
+  #bossfill { background: #7d2fa8; }
+  #banner { font-family: 'Black Ops One', Impact, sans-serif; color: var(--spray); text-shadow: 3px 3px 0 var(--ink); letter-spacing: 6px; transform: rotate(-2deg) scale(1.08); }
+  #banner.show { transform: rotate(-2deg) scale(1); }
+  #banner.calm { color: var(--marker-y); text-shadow: 3px 3px 0 var(--ink); }
+  #banner small { font-family: 'Permanent Marker', cursive; letter-spacing: 1px; color: #f4ead3; text-shadow: 2px 2px 0 var(--ink); }
+  #hint { border-radius: 0; background: var(--paper) var(--noise); color: var(--ink); font-family: 'Permanent Marker', cursive; transform: translateX(-50%) rotate(-1deg); box-shadow: 3px 3px 0 rgba(0, 0, 0, .35); }
+  #hint kbd { color: var(--ink); }
+  #prompt { font-family: 'Black Ops One', sans-serif; color: var(--marker-y); text-shadow: 2px 2px 0 var(--ink); }
+  #prompt.red { color: #ff5a3c; }
+  .pop { font-family: 'Permanent Marker', cursive; color: var(--marker-y); text-shadow: 2px 2px 0 var(--ink); letter-spacing: 1px; }
+  .pop.head { color: #ff5a3c; }
+  /* kill feed: typed notes on paper scraps */
+  .fe { border-radius: 0; background: var(--paper); color: var(--ink); font-family: 'Special Elite', monospace; font-size: 13px; box-shadow: 2px 2px 0 rgba(0, 0, 0, .35); }
+  .fe:nth-child(odd) { transform: rotate(-.8deg); } .fe:nth-child(even) { transform: rotate(.7deg); }
+  .fe b { color: var(--ink); text-decoration: underline; }
+  .fe .h { color: var(--spray); }
+  #cross i { background: #f4ead3; box-shadow: 0 0 0 1px var(--ink); border-radius: 0; }
+
+  /* ---- shop: price tags ---- */
+  #shop .panel { width: 840px; }
+  .shophead h2 { color: var(--ink); }
+  #shoppts { font-family: 'Black Ops One', sans-serif; color: var(--olive); }
+  #shoptimer { color: #3a342b; opacity: 1; }
+  #shoptimer kbd { color: var(--ink); }
+  .item { background: #f7f0dc var(--noise); color: var(--ink); border: 0; border-radius: 0; box-shadow: 3px 3px 0 rgba(0, 0, 0, .3);
+    clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%); padding-left: 26px; }
+  .item:nth-child(odd) { transform: rotate(-.6deg); } .item:nth-child(even) { transform: rotate(.5deg); }
+  .item::before { content: ''; position: absolute; left: 12px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 2px #7a5a33; }
+  .item:hover { background-color: #fffbe9; border: 0; }
+  .item .ic { background: transparent; }
+  .item .ic svg { fill: var(--ink); }
+  .item .nm { font-family: 'Special Elite', monospace; font-weight: 400; }
+  .item .ds { color: #4a4236; opacity: 1; }
+  .item .pr { font-family: 'Permanent Marker', cursive; color: var(--spray); font-size: 24px; }
+  .item.own .pr { color: var(--olive); }
+  .item .k { color: var(--ink); }
+
+  /* ---- game over: stamped ---- */
+  #over .panel h2 { color: var(--spray) !important; border: 5px solid var(--spray); display: inline-block; padding: 4px 18px 0; transform: rotate(-4deg); opacity: .9; margin-bottom: 16px; }
+  .stat { background: transparent; border: 0; border-bottom: 2px dashed rgba(28, 25, 21, .35); border-radius: 0; }
+  .stat b { font-family: 'Black Ops One', sans-serif; color: var(--ink); }
+  .stat span { color: #4a4236; opacity: 1; font-family: 'Special Elite', monospace; }
+  .newbest { font-family: 'Permanent Marker', cursive; color: var(--spray); }
+
+  /* ---- party screen ---- */
+  .mprow label { color: var(--ink); opacity: .8; font-family: 'Special Elite', monospace; }
+  .mprow input { border-radius: 0; border: 0; border-bottom: 2px solid var(--ink); background: transparent; color: var(--ink); font: 400 22px 'Permanent Marker', cursive; }
+  #mproom span { font-family: 'Black Ops One', sans-serif; color: var(--spray); }
+  #mproom { color: var(--ink); font-family: 'Special Elite', monospace; }
+  .mpp { font-family: 'Permanent Marker', cursive; color: var(--ink); }
+  .mpp b { color: var(--spray); font-family: 'Special Elite', monospace; }
+  .mpor { color: var(--ink); opacity: .7; }
+  #loading { background: #0d0c0a; }
+  #loading .bebas { font-family: 'Permanent Marker', cursive; letter-spacing: 1px; }
+  #loadbar { border-radius: 0; background: #2a2724; } #loadbar div { background: var(--spray); }
+
+  /* ---- touch buttons: spray-painted circles ---- */
+  .tb { background: rgba(28, 25, 21, .55) var(--noise); border: 3px solid rgba(233, 223, 198, .55); font-family: 'Black Ops One', sans-serif; }
+  .tb.big { background: rgba(195, 38, 28, .7) var(--noise); }
+  #perf { border-radius: 0; font-family: 'Special Elite', monospace; }
 </style>
 </head>
 <body>
@@ -739,7 +876,10 @@ function blendRig(rig, dt, k) {
   const a = 1 - Math.exp(-k * dt);
   for (const key in rig) {
     const r = rig[key];
-    r.bone.quaternion.slerp(r.tq, a);
+    // blend a private copy: IK and hit jolts are layered on the bone afterwards and must not leak into next frame's blend
+    if (!r.aq) r.aq = r.bone.quaternion.clone();
+    r.aq.slerp(r.tq, a);
+    r.bone.quaternion.copy(r.aq);
     r.tq.copy(r.q0);
   }
   const t = rig.torso; if (t) { t.bone.position.y = lerp(t.bone.position.y, t.ty, a); t.ty = t.p0.y; }
@@ -1511,6 +1651,7 @@ const ZARMS = {
 };
 function animZombie(z, dt) {
   const r = z.rig, T = z.T, st = z.state;
+  { const p = z.root.position; z._vel ||= new V3(); z._pp ||= p.clone(); if (dt > 1e-4) z._vel.set((p.x - z._pp.x) / dt, 0, (p.z - z._pp.z) / dt); z._pp.copy(p); momentumLean(z, z._vel, z.yaw, dt); }
   z.animMove = lerp(z.animMove ?? 0, st === 'walk' ? 1 : 0, 1 - Math.exp(-6 * dt));
   const mv = z.animMove, s = z.phase, sn = Math.sin(s), cs = Math.cos(s);
   const A = mv * (T.run ? 0.85 : 0.45) * z.gaitK;
@@ -1607,7 +1748,8 @@ function animZombie(z, dt) {
   z.yawRate = lerp(z.yawRate || 0, yr, 1 - Math.exp(-6 * dt));
   roll += -z.yawRate * 0.05 * mv;
   pose(r, 'hips', 0, 0.12 * A * sn, roll * 0.6);
-  pose(r, 'spine', lean * 0.5, Math.sin(s) * 0.06 * mv, Math.sin(s * 0.5 + z.seed) * 0.08 + roll);
+  const ml = st === 'dead' || st === 'down' ? 0 : 1;
+  pose(r, 'spine', lean * 0.5 + (z.accLean || 0) * 0.6 * ml, Math.sin(s) * 0.06 * mv, Math.sin(s * 0.5 + z.seed) * 0.08 + roll + (z.accRoll || 0) * ml);
   pose(r, 'chest', lean * 0.5, Math.sin(s) * 0.08 * mv + z.look * 0.35, 0);
   pose(r, 'neck', 0.15, z.look * 0.2);
   pose(r, 'head', headX, Math.sin(G.time * 0.7 + z.seed) * 0.12 + z.look * 0.45, headZ + z.yawRate * 0.06);
@@ -2729,6 +2871,7 @@ function updatePlayer(dt) {
   rh.getWorldPosition(P.hand); rh.getWorldQuaternion(P.handQ);
   P.hand.add(new V3(0, 0.05, 0).applyQuaternion(P.handQ));
   placeWeapon(dt);
+  if (!P.dead) heroIK(P, dt, gunMeshes[P.shown]);
 }
 // weapon mesh: aimed at the crosshair, or following the hand when lowered / swinging / throwing
 const _aimQ = new THREE.Quaternion(), _lowQ = new THREE.Quaternion(), _zq = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), Math.PI / 2);
@@ -2773,6 +2916,7 @@ const HARMS = {
 };
 function animHero(dt, who) {
   const P = who || PLAYER;
+  momentumLean(P, P.vel, P.yaw, dt);
   const r = P.rig, w = WEAPONS[P.shown];
   _fw.set(Math.sin(P.yaw), 0, Math.cos(P.yaw)); _rt.set(-Math.cos(P.yaw), 0, Math.sin(P.yaw));
   const vf = P.vel.x * _fw.x + P.vel.z * _fw.z, vr = P.vel.x * _rt.x + P.vel.z * _rt.z, hs = Math.hypot(vf, vr);
@@ -2865,7 +3009,7 @@ function animHero(dt, who) {
   // recoil kicks the arms and chest
   arms.uaR[0] -= P.recoil * 0.8; arms.uaL[0] -= P.recoil * 0.6;
   pose(r, 'hips', 0, 0.16 * A * sn * fr + P.legYaw, 0.06 * A * sn + shift);
-  pose(r, 'spine', -aimP * 0.35 + lean + breath * 0.5 - P.recoil * 0.2 - P.flinch * 0.5, -0.12 * A * sn * fr + twist * 0.5 - P.legYaw * 0.6, -shift * 0.6 + P.flinch * 0.15);
+  pose(r, 'spine', -aimP * 0.35 + lean + breath * 0.5 - P.recoil * 0.2 - P.flinch * 0.5 + P.accLean * 0.7, -0.12 * A * sn * fr + twist * 0.5 - P.legYaw * 0.6, -shift * 0.6 + P.flinch * 0.15 + P.accRoll);
   pose(r, 'chest', -aimP * 0.35 + breath - P.recoil * 0.6 - P.flinch * 0.3, -0.06 * A * sn * fr + twist * 0.5 - P.legYaw * 0.4, 0);
   pose(r, 'neck', -aimP * 0.15 - twist * 0.0);
   pose(r, 'head', -aimP * 0.1 + Math.sin(t * 0.3) * 0.04 * idle, -twist * 0.7 + Math.sin(t * 0.23) * 0.06 * idle, 0);
@@ -3226,6 +3370,103 @@ function cullScene() {
   }
 }
 
+// ================= inverse kinematics: planted feet + hand on the gun =================
+const _ia = new V3(), _ib = new V3(), _ic = new V3(), _id = new V3(), _ip = new V3(), _ik = new V3(), _ie = new V3(), _if = new V3(), _ig = new V3();
+const _iqa = new THREE.Quaternion(), _iqb = new THREE.Quaternion(), _iqc = new THREE.Quaternion(), _IDQ = new THREE.Quaternion();
+// turn a bone (in world space) so that direction `from` points along `to`; w blends from no change (0) to full (1)
+function rotateBoneWorld(bone, from, to, w) {
+  _iqa.setFromUnitVectors(from, to);
+  if (w < 1) _iqa.copy(_IDQ).slerp(_iqa, w);
+  bone.getWorldQuaternion(_iqb);
+  bone.parent.getWorldQuaternion(_iqc).invert();
+  bone.quaternion.copy(_iqc.multiply(_iqa.multiply(_iqb)));
+  bone.updateMatrixWorld(true);
+}
+// classic analytic two-bone IK (thigh-shin-ankle or upper arm-forearm-wrist); pole = which way the knee/elbow points
+function twoBoneIK(upper, lower, end, target, pole, w = 1) {
+  if (w <= 0.001) return;
+  upper.getWorldPosition(_ia); lower.getWorldPosition(_ib); end.getWorldPosition(_ic);
+  const l1 = _ia.distanceTo(_ib), l2 = _ib.distanceTo(_ic);
+  _id.copy(target).sub(_ia); let dist = _id.length(); if (dist < 1e-4) return;
+  _id.divideScalar(dist);
+  dist = clamp(dist, Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3);
+  const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  _ip.copy(_ib).sub(_ia); _ip.addScaledVector(_id, -_ip.dot(_id));          // keep the joint bending the way it already bends
+  if (_ip.lengthSq() < 1e-6) _ip.copy(pole); _ip.lerp(pole, 0.35).addScaledVector(_id, -_ip.dot(_id)).normalize();
+  _ik.copy(_ia).addScaledVector(_id, a).addScaledVector(_ip, h);           // new knee / elbow
+  rotateBoneWorld(upper, _ie.copy(_ib).sub(_ia).normalize(), _if.copy(_ik).sub(_ia).normalize(), w);
+  lower.getWorldPosition(_ib); end.getWorldPosition(_ic);
+  _ig.copy(_ia).addScaledVector(_id, dist);
+  rotateBoneWorld(lower, _ie.copy(_ic).sub(_ib).normalize(), _if.copy(_ig).sub(_ib).normalize(), w);
+}
+// feet: stand on the real ground (curb, sidewalk, car roof) and stay planted while they carry weight
+const _fp = new V3(), _ft = new V3(), _kneeDir = new V3();
+function plantFeet(ch, rig, root, dt, o) {
+  ch.feet ||= { L: { lock: null, rel: 0, last: new V3() }, R: { lock: null, rel: 0, last: new V3() } };
+  const s = root.scale.y, ankle = 0.1 * s;
+  _kneeDir.set(Math.sin(o.yaw), 0, Math.cos(o.yaw));                       // knees point forward
+  for (const side of ['L', 'R']) {
+    const st = ch.feet[side], foot = rig['foot' + side].bone;
+    foot.getWorldPosition(_fp);
+    const gy = o.ground(_fp.x, _fp.z, o.feetY) + ankle;
+    _ft.set(_fp.x, Math.max(_fp.y, gy), _fp.z);
+    const stance = o.lock && o.stance(side);
+    if (stance) {
+      if (!st.lock) st.lock = new V3(_fp.x, gy, _fp.z);
+      else if (Math.hypot(st.lock.x - _fp.x, st.lock.z - _fp.z) > 0.32 * s) st.lock = null;   // stretched too far: let go
+      if (st.lock) { _ft.x = st.lock.x; _ft.z = st.lock.z; _ft.y = Math.max(gy, Math.min(_ft.y, st.lock.y + 0.02)); st.last.copy(_ft); st.rel = 1; }
+    } else if (st.lock) { st.lock = null; }
+    // ease out of a plant instead of popping
+    if (!st.lock && st.rel > 0) { st.rel = Math.max(0, st.rel - dt / 0.09); _ft.lerp(st.last, st.rel); }
+    if (_ft.distanceToSquared(_fp) < 1e-6) continue;
+    twoBoneIK(rig['thigh' + side].bone, rig['shin' + side].bone, foot, _ft, _kneeDir, 1);
+  }
+}
+// left hand onto the gun's foregrip (pistol: wraps the right hand)
+const GRIPS = { pistol: [0.015, -0.03, -0.045], shotgun: [0.3, -0.02, -0.01], rifle: [0.33, -0.035, -0.015] };
+const _hg = new V3(), _elbow = new V3();
+function gripGun(ch, rig, gun, weapon, yaw, w) {
+  if (w <= 0.01 || !gun || !gun.visible || !GRIPS[weapon]) return;
+  gun.updateMatrixWorld(true);
+  _hg.set(...GRIPS[weapon]).applyMatrix4(gun.matrixWorld);
+  _ie.set(1, 0, 0).applyQuaternion(gun.quaternion); _hg.addScaledVector(_ie, -0.05);   // wrist sits just behind the grip
+  _elbow.set(Math.cos(yaw) * 0.6, -1, -Math.sin(yaw) * 0.6).normalize();              // elbow down and out to the left
+  twoBoneIK(rig.upper_armL.bone, rig.forearmL.bone, rig.handL.bone, _hg, _elbow, w);
+}
+// momentum: lean into starts, back on stops, roll into turns
+function momentumLean(ch, vel, yaw, dt) {
+  const pv = ch.prevV || (ch.prevV = vel.clone());
+  const ax = (vel.x - pv.x) / Math.max(dt, 1e-4), az = (vel.z - pv.z) / Math.max(dt, 1e-4); pv.copy(vel);
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const af = ax * fx + az * fz, ar = ax * -fz + az * fx;
+  ch.accLean = lerp(ch.accLean || 0, clamp(af * 0.022, -0.22, 0.26), 1 - Math.exp(-6 * dt));
+  ch.accRoll = lerp(ch.accRoll || 0, clamp(ar * 0.018, -0.16, 0.16), 1 - Math.exp(-6 * dt));
+}
+function heroIK(ch, dt, gun) {
+  const r = ch.rig, root = ch.model;
+  root.updateMatrixWorld(true);
+  const moving = ch.animSpeed > 0.4 && ch.onGround && !(ch.slideT > 0);
+  const dirSign = (ch.vel.x * Math.sin(ch.yaw) + ch.vel.z * Math.cos(ch.yaw)) < -0.3 ? -1 : 1;
+  plantFeet(ch, r, root, dt, {
+    yaw: ch.yaw, feetY: ch.pos.y, ground: (x, z, fy) => playerGround(x, z, fy), lock: moving && !ch.dead,
+    stance: side => (side === 'L' ? -1 : 1) * Math.cos(ch.phase) * dirSign > 0,
+  });
+  const w = WEAPONS[ch.shown];
+  let reach = 0;
+  if (ch.reloadT > 0 && ch.reloadMax) { const k = 1 - ch.reloadT / ch.reloadMax; reach = ease((k - 0.05) / 0.2) * (1 - ease((k - 0.55) / 0.3)); }
+  const target = (!w.melee && !(ch.meleeT >= 0) && !(ch.throwT >= 0) && !ch.dead ? 1 : 0) * (1 - ch.lowW) * (1 - reach);
+  ch.gripW = lerp(ch.gripW || 0, target, 1 - Math.exp(-14 * dt));
+  gripGun(ch, r, gun, ch.shown, ch.yaw, ch.gripW);
+}
+function zombieIK(z, dt) {
+  if (z.dead || z.T.crawl || z.state === 'rise' || z.state === 'down') return;
+  const moving = z.state === 'walk' && (z.animMove || 0) > 0.5 && !(z.stumble > 0);
+  plantFeet(z, z.rig, z.root, dt, {
+    yaw: z.yaw, feetY: 0, ground: (x, zz) => groundY(x, zz), lock: moving,
+    stance: side => (side === 'L' ? -1 : 1) * Math.cos(z.phase) > 0,
+  });
+}
+
 // ================= main update =================
 function updateWaves(dt) {
   if (G.phase === 'break') {
@@ -3258,8 +3499,10 @@ function update(dt) {
     const far = d2 > 36 * 36;
     if (z.farShadow !== far) { z.farShadow = far; z.root.traverse(o => { if (o.isMesh) o.castShadow = !far; }); }
     if ((G.tick + i) % (z.root.userData.hid && z.headC ? 4 : step) !== 0) continue;
-    animZombie(z, z.lodDt); z.lodDt = 0;
-    z.root.updateMatrixWorld(true); if (!z.dead) zombieHitShapes(z);
+    const zdt = z.lodDt; animZombie(z, zdt); z.lodDt = 0;
+    z.root.updateMatrixWorld(true);
+    if (d2 < 22 * 22 && !z.root.userData.hid) zombieIK(z, zdt);
+    if (!z.dead) zombieHitShapes(z);
   }
   updateNades(dt); updatePickups(dt); updateParticles(dt); updateDecals(dt); updateBooms(dt); updateBlood(dt); updateSpits(dt); updateDebris(dt); updateSliced(dt);
   flash.intensity = Math.max(0, flash.intensity - dt * 400);
@@ -3350,7 +3593,7 @@ MP.fxOut = (z, dmg, head, point, dir, melee, by) => { if (MP.on && !MP.isClient)
 // ---- remote players ----
 function makeLabel(text, color) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
-  const g = cv.getContext('2d'); g.font = 'bold 34px Rajdhani, sans-serif'; g.textAlign = 'center';
+  const g = cv.getContext('2d'); g.font = '34px "Permanent Marker", cursive'; g.textAlign = 'center';
   g.fillStyle = 'rgba(0,0,0,.55)'; const w = g.measureText(text).width + 28; g.fillRect(128 - w / 2, 8, w, 46);
   g.fillStyle = '#' + new THREE.Color(color).getHexString(); g.fillText(text, 128, 44);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
@@ -3401,6 +3644,7 @@ function updateRemotes(dt) {
       if (showMelee) g.quaternion.copy(r.handQ).multiply(_zq);
       else { const d = new V3(Math.sin(r.yaw) * Math.cos(r.pitch), Math.sin(r.pitch), Math.cos(r.yaw) * Math.cos(r.pitch)), z = new V3().crossVectors(d, _up).normalize(), y = new V3().crossVectors(z, d); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, y, z)); }
     }
+    if (!r.dead) heroIK(r, dt, r.guns[r.shown]);
     r.label.position.set(r.pos.x, r.pos.y + (r.dead ? 0.6 : 2.15 - r.crouchW * 0.5), r.pos.z);
   }
 }
