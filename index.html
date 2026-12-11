@@ -3750,10 +3750,10 @@ function update(dt) {
 }
 
 // menu pose: sitting on the ground, back against the sandbags, one knee up, pistol resting by it
-const MENU_POSE = {   // leaning back on the sandbags, one knee up, pistol across his chest, arm slung over the bags
+const MENU_POSE = {   // leaning back on the sandbags, one knee up, pistol across his chest, other hand resting on his thigh
   thighL: [-1.5, 0, 0.3], shinL: [0.15, 0, 0], thighR: [-1.9, 0, -0.25], shinR: [1.3, 0, 0], footL: [0.35, 0, 0], footR: [0.3, 0, 0],
   hips: [0, 0, 0], spine: [-0.8, 0, 0.06], chest: [-0.2, 0.1, 0], neck: [0.35, 0, 0], head: [0.25, 0.25, 0.1],
-  upper_armR: [0, 0.8, 1.3], forearmR: [0, 1.3, 0], upper_armL: [0, 0, 0.6], forearmL: [0, -0.3, 0],
+  upper_armR: [0, 0.8, 1.3], forearmR: [0, 1.3, 0], upper_armL: [0, -1.2, -1.2], forearmL: [0, -0.3, 0],
   drop: 0.82, back: 0.42
 };
 function menuRestPose(dt, t) {
