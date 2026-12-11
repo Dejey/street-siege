@@ -1871,8 +1871,8 @@ function animZombie(z, dt) {
     arms = { uaL: [-0.3 + sh, -0.2, -0.3], faL: [0, -0.3, 0], uaR: [-0.3 - sh, 0.2, 0.3], faR: [0, 0.3, 0] }; lean -= 0.25; headX -= 0.5;
   }
   if (z.stumble > 0 && st === 'walk') {   // stumbling backwards, arms flailing for balance
-    const k = Math.min(1, z.stumble / 0.15), f = G.time * 16 + z.seed;
-    thL = lerp(thL, 0.4 * Math.sin(f), k); thR = lerp(thR, -0.4 * Math.sin(f), k);
+    const k = Math.min(1, z.stumble / 0.12), f = G.time * 10 + z.seed;
+    thL = lerp(thL, 0.22 * Math.sin(f), k); thR = lerp(thR, -0.22 * Math.sin(f), k);
     shL = lerp(shL, 0.3 + 0.6 * Math.max(0, Math.cos(f)), k); shR = lerp(shR, 0.3 + 0.6 * Math.max(0, -Math.cos(f)), k);
     lean = lerp(lean, -0.4, k); headX = lerp(headX, -0.65, k);
     arms = lerpSet(arms, { uaL: [-1.0 + 0.3 * Math.sin(f * 0.7), -0.4, -0.5], faL: [0, -0.9, 0], uaR: [-0.8 - 0.3 * Math.sin(f * 0.6), 0.5, 0.6], faR: [0, 1.0, 0] }, k);
@@ -1985,7 +1985,7 @@ function updateZombie(z, dt) {
     if (z.wp) { tx = z.wp[0]; tz = z.wp[1]; if (Math.hypot(tx - p.x, tz - p.z) < 0.8) { z.wp = null; z.repath = 0; } }
     const dir = new V3(tx - p.x, 0, tz - p.z); const dl = dir.length();
     if (dl > 0.01) dir.divideScalar(dl);
-    const sp = z.speed * (z.stagger > 0 ? 0.25 : 1) * (z.legHit > 0 ? 0.3 : 1) * (z.stumble > 0 ? 0.1 : 1);
+    const sp = z.speed * (z.stagger > 0 ? 0.6 : 1) * (z.legHit > 0 ? 0.45 : 1) * (z.stumble > 0 ? 0.35 : 1);
     typeBehavior(z, dist, dt);
     if (updateFuse(z, dt)) return;
     if (dist > T.reach * 0.8 && !z.holding && !z.fuse) p.addScaledVector(dir, sp * dt);
@@ -2058,8 +2058,8 @@ function damageZombie(z, dmg, head, point, dir, melee = false, vis = false) {
       kick('chestP', -push * s * 12);                                                         // chest: rocks back
       if (Math.abs(lat) > 0.09) { const sd = lat > 0 ? 1 : -1; kick('chestY', -sd * push * s * 15); kick(sd > 0 ? 'armR' : 'armL', s * 18); }  // shoulder spun back, arm flung
     }
-    if (!vis) { z.kb.x += dir.x * s * (melee ? 7 : 3.4); z.kb.z += dir.z * s * (melee ? 7 : 3.4); }
-    if (s > 0.45 && z.state === 'walk' && !z.T.crawl) z.stumble = Math.max(z.stumble || 0, (0.3 + 0.25 * Math.min(1.5, s)) * resist);   // staggers back a few steps
+    if (!vis) { z.kb.x += dir.x * s * (melee ? 5 : 1.5); z.kb.z += dir.z * s * (melee ? 5 : 1.5); }
+    if (s > 0.85 && z.state === 'walk' && !z.T.crawl) z.stumble = Math.max(z.stumble || 0, (0.16 + 0.12 * Math.min(1.5, s)) * resist);   // heavy hits: a short stagger, then it keeps coming
   }
   if (!head && point.y < z.hipP.y - 0.05 * z.T.scale) z.legHit = Math.max(z.legHit, 0.7 * resist);
   z.burst += dmg;
@@ -2074,7 +2074,7 @@ function damageZombie(z, dmg, head, point, dir, melee = false, vis = false) {
   sfx(head ? 'headshot' : 'hit', 0.7);
   if (z.painCd <= 0) { z.painCd = rand(0.7, 1.5); sfx('zpain', distVol(z.root.position)); }
   // a big burst of damage at once (shotgun blast, machete, grenade) knocks walkers and runners off their feet
-  if (!vis && z.burst > 75 && !z.T.boss && z.type !== 'brute' && !z.T.crawl && !z.T.explode && z.state !== 'down' && z.state !== 'rise' && z.state !== 'spit') {
+  if (!vis && z.burst > 115 && !z.T.boss && z.type !== 'brute' && !z.T.crawl && !z.T.explode && z.state !== 'down' && z.state !== 'rise' && z.state !== 'spit') {
     z.state = 'down'; z.t = 0; z.fallDir = front < 0 ? 1 : -1; z.wp = null;
   }
 }
@@ -2115,10 +2115,14 @@ function startDeath(z, head, melee, dir, boom) {
   let type;
   if ((z.state === 'down' && z.t > 0.15) || T.crawl) type = 'limp';           // already on the ground
   else if (boom) type = 'blown';
-  else if (head) type = Math.random() < 0.5 ? 'crumple' : 'kneel';
-  else if (melee) type = 'spin';
-  else if (!T.boss && (z.burst > 70 || (WEAPONS[P.weapon].pellets > 1 && z.root.position.distanceTo(P.pos) < 9))) type = 'blown';   // shotgun up close
-  else type = Math.random() < 0.55 ? 'stagger' : 'kneel';
+  else if (!head && !melee && !T.boss && (z.burst > 70 || (WEAPONS[P.weapon].pellets > 1 && z.root.position.distanceTo(P.pos) < 9))) type = 'blown';   // shotgun up close
+  else {
+    // plenty of ways to go down, and never the same one twice in a row
+    const pool = head ? ['drop', 'crumple', 'kneel', 'backflop'] : melee ? ['spin', 'twist'] : T.run && z.state === 'walk' ? ['slide', 'slide', 'stagger', 'twist'] : ['stagger', 'kneel', 'backflop', 'twist', 'crumple'];
+    type = pick(pool);
+    if (type === G.lastDeath) type = pick(pool.filter(x => x !== G.lastDeath)) || type;
+  }
+  G.lastDeath = type;
   const fwd = new V3(Math.sin(z.yaw), 0, Math.cos(z.yaw));
   const d = dir ? dir.clone().setY(0).normalize() : fwd.clone().negate();
   const D = z.death = { type, t: 0, landed: false, fell: false, pooled: false, vel: new V3(), spin: 0, side: Math.random() < 0.5 ? -1 : 1,
@@ -2127,6 +2131,10 @@ function startDeath(z, head, melee, dir, boom) {
   if (T.crawl) z.fallDir = -1;
   if (type === 'blown') { const pw = (boom ? 10 : 6.5) * resist; D.vel.copy(d).multiplyScalar(pw).setY((boom ? 6.5 : 2.8) * resist + 0.5); D.spin = boom ? rand(-5, 5) : rand(-1.5, 1.5); }
   if (type === 'spin') D.spin = (Math.random() < 0.5 ? -1 : 1) * 13;
+  if (type === 'twist') D.spin = (Math.random() < 0.5 ? -1 : 1) * rand(5, 8);
+  if (type === 'slide') { D.vel.copy(fwd).multiplyScalar(Math.max(3, z.speed)); z.fallDir = -1; }
+  if (type === 'drop') z.fallDir = Math.random() < 0.5 ? 1 : -1;
+  D.limb = [rand(-0.5, 0.5), rand(-0.5, 0.5), rand(-0.4, 0.4), rand(-0.4, 0.4)];   // every body lands a little differently
   if (type === 'stagger') D.vel.copy(d).multiplyScalar(1.7);
   z.kb.set(0, 0, 0);
 }
@@ -2190,6 +2198,21 @@ function updateDeath(z, dt) {
     case 'limp':
       pitch = lerp(D.pitch0, Math.PI / 2, ease(t / 0.3));
       break;
+    case 'drop':      // strings cut: knees go, then it folds over
+      pitch = t < 0.16 ? 0 : easeIn((t - 0.16) / 0.32) * Math.PI / 2;
+      break;
+    case 'backflop':  // stiff as a board, straight back
+      pitch = easeIn((t - 0.06) / 0.46) * Math.PI / 2;
+      break;
+    case 'twist':     // spins half round and keels over sideways
+      z.yaw += D.spin * dt; D.spin *= Math.exp(-5 * dt);
+      roll = t < 0.12 ? 0 : easeIn((t - 0.12) / 0.5) * Math.PI / 2 * 0.95;
+      break;
+    case 'slide':     // runner: dives face-first and skids
+      pitch = easeIn(t / 0.34) * Math.PI / 2;
+      p.addScaledVector(D.vel, dt); D.vel.multiplyScalar(Math.exp(-(t > 0.3 ? 4 : 1) * dt)); p.y = gy; deathCollide(z, p);
+      if (t > 0.3 && Math.random() < dt * 30 * Math.min(1, D.vel.length() / 2)) addSplat(p.clone(), _Y, rand(0.12, 0.22), D.vel, 2);
+      break;
   }
   pitch = clamp(pitch, 0, Math.PI / 2);
   // hits the ground: thud, blood, a little bounce
@@ -2231,13 +2254,23 @@ function deathPose(z, out) {
     Object.assign(out, { thL: 0.45 * Math.sin(f), thR: -0.45 * Math.sin(f), shL: 0.3 + 0.5 * Math.max(0, Math.cos(f)), shR: 0.3 + 0.5 * Math.max(0, -Math.cos(f)),
       lean: 0.3, headX: 0.35, torsoY: -0.06,
       arms: { uaL: [0.65, -1.15, -0.55], faL: [0, -2.0, 0], uaR: [0.65, 1.15, 0.55], faR: [0, 2.0, 0] } });   // clutching the wound
-  } else if ((D.type === 'kneel' || D.type === 'crumple' || D.type === 'spin') && !D.fell) {
-    const b = ease((t - (D.type === 'spin' ? 0.25 : 0)) / 0.3);
+  } else if (D.type === 'backflop' && !D.fell) {
+    Object.assign(out, { thL: 0.05, thR: 0.05, shL: 0.05, shR: 0.05, lean: -0.25, headX: -0.5,
+      arms: { uaL: [-1.3, -0.4, -0.6], faL: [0, -0.3, 0], uaR: [-1.3, 0.4, 0.6], faR: [0, 0.3, 0] } });
+  } else if (D.type === 'slide' && !D.fell) {
+    Object.assign(out, { thL: 0.4, thR: -0.3, shL: 0.6, shR: 0.3, lean: 0.5, headX: -0.6,
+      arms: { uaL: [-1.0, -1.2, 0], faL: [0, -0.4, 0], uaR: [-1.0, 1.2, 0], faR: [0, 0.4, 0] } });
+  } else if ((D.type === 'kneel' || D.type === 'crumple' || D.type === 'spin' || D.type === 'drop' || D.type === 'twist') && !D.fell) {
+    const b = ease((t - (D.type === 'spin' ? 0.25 : 0)) / (D.type === 'drop' ? 0.12 : 0.3));
     Object.assign(out, { thL: -1.25 * b, thR: -1.15 * b, shL: 2.1 * b, shR: 2.0 * b, lean: 0.4 * b, headX: 0.55 * b, torsoY: -0.5 * b,
       arms: D.type === 'spin' ? { uaL: [0, 0, -0.2], faL: [0, -0.1, 0], uaR: [0, 0, 0.2], faR: [0, 0.1, 0] }
         : { uaL: [0.2, 0, -1.3], faL: [0, -0.2, 0], uaR: [0.2, 0, 1.3], faR: [0, 0.2, 0] } });
-  } else if (D.fell && (D.type === 'kneel' || D.type === 'crumple')) {
+  } else if (D.fell && (D.type === 'kneel' || D.type === 'crumple' || D.type === 'drop')) {
     out.thL = -0.6; out.shL = 1.1; out.thR = -0.3; out.shR = 0.8;
+  }
+  if (D.fell && D.limb) {   // the final sprawl is a little different every time
+    out.arms = lerpSet(out.arms, out.arms, 0);
+    out.arms.uaL[1] += D.limb[0]; out.arms.uaR[1] += D.limb[1]; out.thL += D.limb[2]; out.thR += D.limb[3];
   }
 }
 // slow motion for the big moments
