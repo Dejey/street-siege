@@ -2983,18 +2983,28 @@ $('menubtn').onclick = () => toMenu();
   root.setProperty('--cur-press', cur(PRESS, 12, 6, 'pointer'));
   root.setProperty('--cur-grab', cur(GRAB, 16, 12, 'grabbing'));
   // subject files tab: a pinching hand that pulls the file out (or tucks it back), with a marker arrow
-  const curled = '<rect x="10" y="14" width="15" height="14" rx="5"/><rect x="16" y="11.5" width="4" height="6" rx="2"/><rect x="19.6" y="12.5" width="3.8" height="5.5" rx="1.9"/>';
-  const pinchOpen = curled + '<rect x="12" y="3" width="4.2" height="14" rx="2.1" transform="rotate(-18 14 16)"/><rect x="3" y="11" width="11" height="4.2" rx="2.1" transform="rotate(-38 9 15)"/>';
-  const pinchShut = curled + '<rect x="11.5" y="5" width="4.2" height="12" rx="2.1" transform="rotate(-30 13.5 16)"/><rect x="4" y="10" width="10" height="4.2" rx="2.1" transform="rotate(-52 9 14)"/>';
+  // fingers drawn as bent strokes so the joints read: index curls down, the thumb is short and thick, growing out of the heel of the palm
+  const palmShape = '<rect x="11" y="14" width="14" height="14" rx="5"/><path d="M11 18 C7 20 7 26 12 28 Z"/><rect x="17" y="11.5" width="4" height="6" rx="2"/><rect x="20.6" y="12.6" width="3.8" height="5.4" rx="1.9"/>';
+  const pinchHand = (index, thumb, nail, extra) => {
+    const limbs = (w, col) => '<path d="' + index + '" stroke="' + col + '" stroke-width="' + w + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="' + thumb + '" stroke="' + col + '" stroke-width="' + (w + 1.4) + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34">' +
+      '<g transform="translate(1.5 1.5)" fill="rgba(0,0,0,.35)">' + palmShape + limbs(4.4, 'rgba(0,0,0,.35)') + '</g>' +
+      '<g fill="' + ink + '" stroke="' + ink + '" stroke-width="3" stroke-linejoin="round">' + palmShape + '</g>' + limbs(7.4, ink) +
+      '<g fill="' + skin + '">' + palmShape + '</g>' + limbs(4.4, skin) +
+      '<path d="M12.5 19 q2 3 1 6" stroke="' + shade + '" stroke-width="1.2" fill="none"/>' + nail + extra + '</svg>';
+  };
+  const pinchOpen = ['M16 15 L14.5 9 L10.5 5.5', 'M12.5 22 L7.5 17 L7 11.5', '<ellipse cx="6.6" cy="12" rx="1.3" ry="1.7" fill="#f3d2b6"/>'];
+  const pinchShut = ['M16 15 L13.5 9.5 L9.5 7.5', 'M12.5 22 L7.5 16.5 L8.6 9.4', '<ellipse cx="8.2" cy="10.3" rx="1.2" ry="1.5" fill="#f3d2b6" transform="rotate(20 8.2 10.3)"/>'];
   const red = '#c8281e';
   const arrow = dir => dir > 0
     ? '<path d="M22 6 h8 M26.5 2.5 L30 6 L26.5 9.5" stroke="' + ink + '" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 6 h8 M26.5 2.5 L30 6 L26.5 9.5" stroke="' + red + '" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
     : '<path d="M30 6 h-8 M25.5 2.5 L22 6 L25.5 9.5" stroke="' + ink + '" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 6 h-8 M25.5 2.5 L22 6 L25.5 9.5" stroke="' + red + '" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
-  const PULL = hand(pinchOpen, arrow(1) + cuffR), PUSH = hand(pinchOpen, arrow(-1) + cuffR);
-  const PINCH = hand(pinchShut, '<path d="M1 18 h4 M0.5 22 h5 M2 26 h3" stroke="' + ink + '" stroke-width="1.8" stroke-linecap="round"/><circle cx="9.6" cy="6.4" r="1.6" fill="' + red + '"/>' + cuffR);
-  root.setProperty('--cur-pull', cur(PULL, 10, 6, 'pointer'));
-  root.setProperty('--cur-push', cur(PUSH, 10, 6, 'pointer'));
-  root.setProperty('--cur-pinch', cur(PINCH, 10, 7, 'grabbing'));
+  const PULL = pinchHand(...pinchOpen, arrow(1) + cuffR), PUSH = pinchHand(...pinchOpen, arrow(-1) + cuffR);
+  const PINCH = pinchHand(...pinchShut, '<path d="M0.5 17 h3.5 M0 21 h4.5 M1.5 25 h3" stroke="' + ink + '" stroke-width="1.8" stroke-linecap="round"/>' + cuffR);
+  root.setProperty('--cur-pull', cur(PULL, 9, 8, 'pointer'));
+  root.setProperty('--cur-push', cur(PUSH, 9, 8, 'pointer'));
+  root.setProperty('--cur-pinch', cur(PINCH, 9, 8, 'grabbing'));
   const htmlEl = document.documentElement;
   addEventListener('pointerdown', () => { if (!document.pointerLockElement) htmlEl.classList.add('cur-down'); });
   addEventListener('pointerup', () => htmlEl.classList.remove('cur-down'));
