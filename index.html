@@ -471,11 +471,10 @@
   .tip { font-family: 'Permanent Marker', cursive; color: #34501f; font-size: 13px; margin-top: 4px; line-height: 1.2; }
   .mobile #menu .case { margin-left: 4vw; }
   /* the case file can be picked up and moved around the table */
-  #menu .case > .wrap { transition: scale .15s, box-shadow .15s, filter .15s; }
-  #menu .case.dragging > .wrap { scale: 1.03; filter: drop-shadow(10px 18px 10px rgba(0, 0, 0, .45)); }
-  #menu .case.homing { transition: translate .35s cubic-bezier(.2, .9, .3, 1.1); }
-  #menu .case > .wrap.dropped { animation: caseDrop .32s cubic-bezier(.3, 1.5, .5, 1); }
-  @keyframes caseDrop { 0% { scale: 1.03; } 45% { scale: .985; } 100% { scale: 1; } }
+  /* the whole file lifts and drops as one piece: folder, subject files sheet and its pull tab */
+  #menu .case { transition: scale .3s cubic-bezier(.3, 1.7, .5, 1), filter .2s; }
+  #menu .case.dragging { scale: 1.03; filter: drop-shadow(10px 18px 10px rgba(0, 0, 0, .45)); transition: scale .12s, filter .12s; }
+  #menu .case.homing { transition: translate .35s cubic-bezier(.2, .9, .3, 1.1), scale .3s, filter .2s; }
   /* hand-drawn hand cursors everywhere (open hand, pointing at buttons, pressing, grabbing); while aiming the mouse is locked and the crosshair shows instead */
   html, body, body * { cursor: var(--cur-open, auto) !important; }
   button, .btn, a, input, select, [onclick], .polaroid, .item, .tb { cursor: var(--cur-point, pointer) !important; }
@@ -3022,11 +3021,14 @@ $('menubtn').onclick = () => toMenu();
   const caseEl = document.querySelector('#menu .case'), wrap = caseEl.querySelector('.wrap');
   let off = { x: 0, y: 0 }, drag = null;
   try { const saved = JSON.parse(localStorage.getItem('streetSiegeCasePos')); if (saved && isFinite(saved.x) && isFinite(saved.y)) off = saved; } catch (e) {}
-  const apply = () => { caseEl.style.translate = off.x + 'px ' + off.y + 'px'; };
+  let shown = { x: 0, y: 0 };   // the offset currently on screen (rects are measured against this, not the new one)
+  const apply = () => { caseEl.style.translate = off.x + 'px ' + off.y + 'px'; shown = { x: off.x, y: off.y }; };
   const keepOnScreen = () => {   // always leave a good chunk of the file on screen to grab
-    const r = caseEl.getBoundingClientRect(), bx = r.left - off.x, by = r.top - off.y;
+    const r = caseEl.getBoundingClientRect(), bx = r.left - shown.x, by = r.top - shown.y;
     off.x = clamp(off.x, 140 - bx - r.width, innerWidth - 140 - bx);
     off.y = clamp(off.y, -by - r.height + 120, innerHeight - 90 - by);
+    const t = $('dossiertab').getBoundingClientRect(), tabFromLeft = t.right - r.left;   // and the subject files tab, so an open sheet can always be closed
+    if (bx + off.x + tabFromLeft > innerWidth - 4) off.x = innerWidth - 4 - bx - tabFromLeft;
   };
   apply();
   caseEl.addEventListener('pointerdown', e => {
@@ -3043,13 +3045,16 @@ $('menubtn').onclick = () => toMenu();
   const drop = () => {
     if (!drag) return;
     drag = null; caseEl.classList.remove('dragging'); caseEl.style.rotate = '';
-    restartAnim(wrap, 'dropped'); sfx('step', 0.25);
+    sfx('step', 0.25);
     localStorage.setItem('streetSiegeCasePos', JSON.stringify(off));
   };
   caseEl.addEventListener('pointerup', drop); caseEl.addEventListener('pointercancel', drop); caseEl.addEventListener('lostpointercapture', drop);
   // double-click the file to slide it back where it started
   caseEl.addEventListener('dblclick', e => { if (e.target.closest('button, a, input, select, #dossier')) return; off = { x: 0, y: 0 }; caseEl.classList.add('homing'); apply(); localStorage.removeItem('streetSiegeCasePos'); });
   addEventListener('resize', () => { if (!$('menu').classList.contains('hidden')) { keepOnScreen(); apply(); } });
+  // opening the subject files near the right edge: once the sheet is out, ease the file left so its tab stays reachable
+  new MutationObserver(() => setTimeout(() => { if (drag) return; const before = off.x; keepOnScreen(); if (off.x !== before) { caseEl.classList.add('homing'); apply(); localStorage.setItem('streetSiegeCasePos', JSON.stringify(off)); } }, 600))
+    .observe($('dossier'), { attributes: true, attributeFilter: ['class'] });
   window.__caseDrag = { get off() { return off; } };
 }
 function toMenu() {
