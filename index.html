@@ -346,6 +346,24 @@
   .tb { background: rgba(28, 25, 21, .55) var(--noise); border: 3px solid rgba(233, 223, 198, .55); font-family: 'Black Ops One', sans-serif; }
   .tb.big { background: rgba(195, 38, 28, .7) var(--noise); }
   #perf { border-radius: 0; font-family: 'Special Elite', monospace; }
+
+  /* ---- main menu: a manila case file ---- */
+  #menu .wrap { background: #dfc187 var(--noise); clip-path: none; border-radius: 0 7px 7px 7px; margin-top: 44px; position: relative;
+    box-shadow: 8px 10px 0 rgba(0, 0, 0, .45), inset 0 2px 0 rgba(255, 255, 255, .35), inset 0 -2px 0 rgba(0, 0, 0, .12); }
+  #menu .wrap::before { content: 'CASE FILE  /  OUTBREAK 12-07'; inset: auto; position: absolute; top: -31px; left: 0; height: 32px; padding: 8px 46px 0 16px;
+    background: #dfc187 var(--noise); border-radius: 7px 4px 0 0; font: 400 13px 'Special Elite', monospace; letter-spacing: 2px; color: #3a3125; white-space: nowrap;
+    clip-path: polygon(0 100%, 0 0, 86% 0, 100% 100%); pointer-events: none; }
+  #menu .title { font-size: 74px; }
+  #menu .wrap { margin-top: 38px; }
+  #menu .wrap::after { content: 'CLASSIFIED'; position: absolute; right: 26px; bottom: 236px; padding: 3px 10px 1px; border: 3px solid rgba(195, 38, 28, .8); color: rgba(195, 38, 28, .8);
+    font: 400 18px 'Black Ops One', sans-serif; letter-spacing: 3px; transform: rotate(9deg); pointer-events: none; }
+  /* the controls page is clipped into the folder */
+  #menu .keys.glass { position: relative; overflow: visible; }
+  #menu .keys.glass::before { content: ''; position: absolute; top: -22px; left: 26px; width: 20px; height: 56px; pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 56'%3E%3Cpath d='M6 50V10a4 4 0 0 1 8 0v34a7 7 0 0 1-14 0V6a6 6 0 0 1 12 0' fill='none' stroke='%23777b80' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat; transform: rotate(-8deg); }
+  .mobile #menu .wrap { margin-top: 34px; }
+  .mobile #menu .wrap::after { font-size: 13px; right: 12px; top: 12px; bottom: auto; }
+  .mobile #menu .title { font-size: 44px; }
 </style>
 </head>
 <body>
