@@ -452,6 +452,8 @@
   #dossiertab:hover { right: -50px; width: 52px; }
   #dossier.open #dossiertab { background-color: #c9a564; }
   .dsheet { position: absolute; inset: 0; background: var(--paper) var(--noise); color: var(--ink); box-shadow: 6px 8px 0 rgba(0, 0, 0, .45); padding: 16px 20px 18px 30px; overflow-y: auto; }
+  .dsheet { scrollbar-width: none; }   /* still scrolls with the wheel or a swipe, just no bar */
+  .dsheet::-webkit-scrollbar { display: none; }
   .dsheet h3 { font: 400 30px 'Black Ops One', sans-serif; margin: 0; letter-spacing: 3px; }
   .dsub { font-family: 'Special Elite', monospace; font-size: 13px; opacity: .75; margin: 2px 0 14px; }
   #dgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 18px; text-align: left; }
