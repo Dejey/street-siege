@@ -665,7 +665,7 @@ try {
   const { GTAOPass } = await import('three/addons/postprocessing/GTAOPass.js');
   gtao = new GTAOPass(scene, camera, innerWidth >> 1, innerHeight >> 1);
   const gtaoSize = gtao.setSize.bind(gtao);
-  gtao.setSize = (w, h) => gtaoSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+  gtao.setSize = (w, h) => { const k = QUALITY.aoFull ? 0 : 1; gtaoSize(Math.max(1, w >> k), Math.max(1, h >> k)); };
   gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 8 });
   gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
   gtao.blendIntensity = 0.9;
@@ -675,11 +675,18 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSat: { value: 1.12 }, uTint: { value: new THREE.Color(1, 1, 1) } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSat: { value: 1.12 }, uTint: { value: new THREE.Color(1, 1, 1) }, uSharp: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform float uSat; uniform vec3 uTint; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform float uSat; uniform vec3 uTint; uniform float uSharp; uniform vec2 uTexel; varying vec2 vUv;
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (uSharp > 0.0) {   // ultra: crisper detail, and a hint of lens fringing toward the edges
+        vec3 n = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb
+               + texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb;
+        c = max(c + (c * 4.0 - n) * uSharp * 0.25, 0.0);
+        vec2 off = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.012;
+        c.r = mix(c.r, texture2D(tDiffuse, vUv + off).r, 0.8); c.b = mix(c.b, texture2D(tDiffuse, vUv - off).b, 0.8);
+      }
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uSat);
       c = (c - 0.5) * 1.07 + 0.5;
@@ -693,13 +700,13 @@ const grade = new ShaderPass({
 composer.addPass(grade);
 const fxaa = new ShaderPass(FXAAShader);
 composer.addPass(fxaa);
-const setFxaaRes = () => fxaa.material.uniforms.resolution.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio()));
+const setFxaaRes = () => { fxaa.material.uniforms.resolution.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio())); grade.uniforms.uTexel.value.copy(fxaa.material.uniforms.resolution.value); };
 setFxaaRes();
 let frameNo = 0, fpsT = 0, fpsN = 0, resScale = 1, slowSec = 0, fastSec = 0, lastDrop = -99, frameMax = 0;
 const RES_MIN = 0.6;
 // pixel budget per quality level: big screens render the 3D at a lower internal resolution from the start
-const PIX_BUDGET = { low: 0.7e6, medium: 0.95e6, high: 1.2e6, ultra: 2.2e6 };
-const resCap = () => Math.max(RES_MIN, Math.min(1, Math.sqrt(PIX_BUDGET[QUALITY.level] / (innerWidth * innerHeight))));
+const PIX_BUDGET = { low: 0.7e6, medium: 0.95e6, high: 1.2e6, ultra: 3.6e6 };
+const resCap = () => Math.max(RES_MIN, Math.min(QUALITY.level === 'ultra' ? Math.min(1.5, Math.max(1, devicePixelRatio)) : 1, Math.sqrt(PIX_BUDGET[QUALITY.level] / (innerWidth * innerHeight))));
 function applyRes() {
   renderer.setPixelRatio(resScale); renderer.setSize(innerWidth, innerHeight);
   composer.setPixelRatio(resScale); composer.setSize(innerWidth, innerHeight); setFxaaRes();
@@ -727,12 +734,13 @@ function updatePerf(fps, avgMs, maxMs) {
   const i = renderer.info.render;
   perfEl.innerHTML = `<b>${Math.round(fps)} FPS</b> &nbsp;${avgMs.toFixed(1)} ms (worst ${maxMs.toFixed(0)} ms)<br>render ${Math.round(resScale * 100)}% of ${innerWidth}x${innerHeight} · ${QUALITY.level}<br>draw calls ${i.calls} · ${(i.triangles / 1000).toFixed(0)}k tris<br>zombies ${zombies.filter(z => !z.dead).length} (hidden ${CULL.zombies})`;
 }
+let GRASS_FAR = 58;
 function renderFrame() {
   frameNo++;
   renderer.info.reset();
   renderer.shadowMap.needsUpdate = (QUALITY.level !== 'low' && QUALITY.guard < 2) || frameNo % 2 === 0;
   if (frameNo % 2 === 0) cullScene();
-  for (const c of grass.chunks) c.visible = grass.on && !c.userData.occ && c.boundingSphere.center.distanceToSquared(camera.position) < 58 * 58;
+  for (const c of grass.chunks) c.visible = grass.on && !c.userData.occ && c.boundingSphere.center.distanceToSquared(camera.position) < GRASS_FAR * GRASS_FAR;
   if (QUALITY.level !== 'low' && QUALITY.guard < 4) { grade.uniforms.uTime.value = performance.now() * 0.001 % 100; composer.render(); }
   else renderer.render(scene, camera);
 }
@@ -775,7 +783,9 @@ function setAtmosphere(t) {
   const night = t > 0.45;
   lampGlow.value = night ? 6 : 0;
   for (const p of lampPools) p.visible = night;
+  LAMP_NIGHT = night; for (const c of lampCones) c.visible = night && QUALITY.level === 'ultra' && QUALITY.guard < 1;
 }
+let LAMP_NIGHT = false;
 
 // ---- procedural surface detail, injected into the standard material ----
 // tileable noise baked into a texture once: 1 texture read instead of dozens of hash calls per pixel
@@ -1499,12 +1509,13 @@ function rayCapsule(o, d, a, b, r) {
 
 
 // warm light pools under the street lamps (only at night)
+const lampCones = [];
 {
-  const glass = []; const v = new V3();
+  const glass = [], glassY = []; const v = new V3();
   map.getObjectByName('NH_Street_Lamps')?.traverse(o => {
     if (!o.isMesh || o.material.name !== 'NH Lamp Glass') return;
     const p = o.geometry.attributes.position;
-    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); glass.push([v.x, v.z]); }
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); glass.push([v.x, v.z]); glassY.push([v.x, v.z, v.y]); }
   });
   const cl = [];
   for (const [x, z] of glass) { let c = cl.find(c => Math.hypot(c.x / c.n - x, c.z / c.n - z) < 1); if (!c) cl.push(c = { x: 0, z: 0, n: 0 }); c.x += x; c.z += z; c.n++; }
@@ -1512,6 +1523,16 @@ function rayCapsule(o, d, a, b, r) {
   const geo = new THREE.PlaneGeometry(9, 9); geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -3 });
   for (const c of cl) { const m = new THREE.Mesh(geo, mat); m.position.set(c.x / c.n, 0.05, c.z / c.n); m.visible = false; scene.add(m); lampPools.push(m); }
+  // ultra: soft volumetric cones of light falling from each lamp
+  let gy = 0; for (const [, , y] of glassY) gy += y; gy = glassY.length ? gy / glassY.length : 5.5;
+  const coneGeo = new THREE.CylinderGeometry(0.25, 2.6, gy, 24, 1, true); coneGeo.translate(0, -gy / 2, 0);
+  const coneMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    uniforms: { uH: { value: gy } },
+    vertexShader: 'varying float vY; varying vec3 vN; varying vec3 vV; void main(){ vY = position.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform float uH; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ float h = clamp(1.0 + vY / uH, 0.0, 1.0); float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6); float a = edge * (0.25 + 0.75 * h) * 0.16; gl_FragColor = vec4(vec3(1.0, 0.8, 0.5) * a, 1.0); }',
+  });
+  for (const c of cl) { const m = new THREE.Mesh(coneGeo, coneMat); m.position.set(c.x / c.n, gy, c.z / c.n); m.visible = false; m.renderOrder = 5; scene.add(m); lampCones.push(m); }
 }
 // ---- performance: each house / car / yard becomes ONE mesh; material looks are baked into vertex attributes ----
 const lampGlow = { value: 0 };
@@ -2866,7 +2887,20 @@ function setQuality(level, keepGuard) {
   const g = QUALITY.guard;
   grass.on = level !== 'low' && g < 3;
   grass.setFrac(level === 'high' || level === 'ultra' ? (g >= 2 ? 0.5 : 1) : 0.6);
-  if (gtao) gtao.enabled = level === 'ultra' && g < 1;
+  const ultra = level === 'ultra' && g < 1;
+  if (gtao) {
+    gtao.enabled = ultra;
+    if (QUALITY.aoFull !== ultra) { QUALITY.aoFull = ultra; gtao.updateGtaoMaterial({ samples: ultra ? 16 : 8 }); composer.setSize(innerWidth, innerHeight); }
+  }
+  grade.uniforms.uSharp.value = ultra ? 0.45 : 0;
+  GRASS_FAR = ultra ? 85 : 58;
+  for (const c of lampCones) c.visible = LAMP_NIGHT && ultra;
+  // wider shadow coverage so distant houses and zombies still cast shadows
+  const sr = ultra ? 45 : 30;
+  if (sun.shadow.camera.right !== sr) { Object.assign(sun.shadow.camera, { left: -sr, right: sr, top: sr, bottom: -sr }); sun.shadow.camera.updateProjectionMatrix(); }
+  // the hideout lantern casts real shadows
+  const lampShadow = ultra && !!HIDEOUT.light;
+  if (HIDEOUT.light && HIDEOUT.light.castShadow !== lampShadow) { HIDEOUT.light.castShadow = lampShadow; HIDEOUT.light.shadow.mapSize.set(512, 512); HIDEOUT.light.shadow.bias = -0.002; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
   const ss = g >= 2 ? 1024 : level === 'ultra' ? 4096 : level === 'low' ? 1024 : 2048;
   if (sun.shadow.mapSize.x !== ss) { sun.shadow.mapSize.set(ss, ss); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   const st = level === 'ultra' && g < 1 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -4310,6 +4344,7 @@ requestAnimationFrame(loop);
 
 // ================= test hooks =================
 window.__ss = {
+  setAtmosphere, setQuality,
   MENU_POSE,
   MP, mpMessage, halves, isWeak, CULL, cullScene, setView, vmGroups, G, P, zombies, colliders, WEAPONS, camera, scene, composer, bloom, gtao, grade, damageZombie, renderer, sun, grass, QUALITY,
   start: () => { startGame(); fakeLock = true; G.paused = false; $('pause').classList.add('hidden'); },
