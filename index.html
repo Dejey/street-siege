@@ -470,11 +470,12 @@
   .dn { margin-top: 3px; }
   .tip { font-family: 'Permanent Marker', cursive; color: #34501f; font-size: 13px; margin-top: 4px; line-height: 1.2; }
   .mobile #menu .case { margin-left: 4vw; }
-  /* menu only: hand-drawn hand cursors (open hand, pointing at buttons, pressing, grabbing) */
-  #menu, #menu * { cursor: var(--cur-open, auto); }
-  #menu button, #menu .btn, #menu a, #menu input, #menu select, #menu [onclick], #menu .polaroid { cursor: var(--cur-point, pointer); }
-  #menu.cur-down, #menu.cur-down * { cursor: var(--cur-grab, grabbing); }
-  #menu.cur-down button, #menu.cur-down .btn, #menu.cur-down a, #menu.cur-down input, #menu.cur-down select { cursor: var(--cur-press, pointer); }
+  /* hand-drawn hand cursors everywhere (open hand, pointing at buttons, pressing, grabbing); while aiming the mouse is locked and the crosshair shows instead */
+  html, body, body * { cursor: var(--cur-open, auto) !important; }
+  button, .btn, a, input, select, [onclick], .polaroid, .item, .tb, #dossiertab { cursor: var(--cur-point, pointer) !important; }
+  .item.no { cursor: var(--cur-open, default) !important; }
+  html.cur-down, html.cur-down body, html.cur-down body * { cursor: var(--cur-grab, grabbing) !important; }
+  html.cur-down button, html.cur-down .btn, html.cur-down a, html.cur-down input, html.cur-down select, html.cur-down .item, html.cur-down .tb { cursor: var(--cur-press, pointer) !important; }
   /* the hand that slides the case file onto the table */
   .case-hand { display: none; position: absolute; z-index: 3; left: -196px; top: 34%; width: 250px; pointer-events: none; transform-origin: 50% 80%; transform: rotate(74deg); }
   .mobile .case-hand { width: 170px; left: -136px; }
@@ -2954,7 +2955,7 @@ document.querySelectorAll('.viewbtn').forEach(b => b.onclick = () => setView(!P.
 $('quitbtn').onclick = () => toMenu();
 $('menubtn').onclick = () => toMenu();
 
-// ---- menu cursors: drawn hands in the same marker style as the UI ----
+// ---- cursors: drawn hands in the same marker style as the UI ----
 {
   const ink = '#1d1813', skin = '#e4ab84', shade = '#c98d66', cuff = '#2554b8';
   // every hand is drawn twice: a thick dark silhouette, then the skin on top, for a clean outline
@@ -2978,10 +2979,10 @@ $('menubtn').onclick = () => toMenu();
   root.setProperty('--cur-point', cur(POINT, 12, 2, 'pointer'));
   root.setProperty('--cur-press', cur(PRESS, 12, 6, 'pointer'));
   root.setProperty('--cur-grab', cur(GRAB, 16, 12, 'grabbing'));
-  const menuEl = $('menu');
-  menuEl.addEventListener('pointerdown', () => menuEl.classList.add('cur-down'));
-  addEventListener('pointerup', () => menuEl.classList.remove('cur-down'));
-  addEventListener('blur', () => menuEl.classList.remove('cur-down'));
+  const htmlEl = document.documentElement;
+  addEventListener('pointerdown', () => { if (!document.pointerLockElement) htmlEl.classList.add('cur-down'); });
+  addEventListener('pointerup', () => htmlEl.classList.remove('cur-down'));
+  addEventListener('blur', () => htmlEl.classList.remove('cur-down'));
 }
 function toMenu() {
   for (const z of [...zombies]) removeZombie(z);
