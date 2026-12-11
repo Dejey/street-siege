@@ -470,6 +470,12 @@
   .dn { margin-top: 3px; }
   .tip { font-family: 'Permanent Marker', cursive; color: #34501f; font-size: 13px; margin-top: 4px; line-height: 1.2; }
   .mobile #menu .case { margin-left: 4vw; }
+  /* the case file can be picked up and moved around the table */
+  #menu .case > .wrap { transition: scale .15s, box-shadow .15s, filter .15s; }
+  #menu .case.dragging > .wrap { scale: 1.03; filter: drop-shadow(10px 18px 10px rgba(0, 0, 0, .45)); }
+  #menu .case.homing { transition: translate .35s cubic-bezier(.2, .9, .3, 1.1); }
+  #menu .case > .wrap.dropped { animation: caseDrop .32s cubic-bezier(.3, 1.5, .5, 1); }
+  @keyframes caseDrop { 0% { scale: 1.03; } 45% { scale: .985; } 100% { scale: 1; } }
   /* hand-drawn hand cursors everywhere (open hand, pointing at buttons, pressing, grabbing); while aiming the mouse is locked and the crosshair shows instead */
   html, body, body * { cursor: var(--cur-open, auto) !important; }
   button, .btn, a, input, select, [onclick], .polaroid, .item, .tb { cursor: var(--cur-point, pointer) !important; }
@@ -493,7 +499,8 @@
       48% { translate: 4px 2px; scale: .965; }               /* presses it down as it lands */
       58% { translate: 0 0; scale: 1; animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
       64% { translate: -14px -4px; rotate: -3deg; }           /* fingers lift off */
-      100% { translate: -360px 90px; rotate: -14deg; }        /* and away */
+      92% { opacity: 1; }
+      100% { translate: -360px 90px; rotate: -14deg; opacity: 0; visibility: hidden; }        /* and away, then gone (so it never peeks out when the file is dragged) */
     }
     @keyframes caseIn { from { transform: translateX(-120%) rotate(-12deg); } to { transform: none; } }
     #menu:not(.hidden) .wrap { animation: none; }
@@ -3009,6 +3016,41 @@ $('menubtn').onclick = () => toMenu();
   addEventListener('pointerdown', () => { if (!document.pointerLockElement) htmlEl.classList.add('cur-down'); });
   addEventListener('pointerup', () => htmlEl.classList.remove('cur-down'));
   addEventListener('blur', () => htmlEl.classList.remove('cur-down'));
+}
+// ---- drag the case file around the menu (grab it anywhere that isn't a button) ----
+{
+  const caseEl = document.querySelector('#menu .case'), wrap = caseEl.querySelector('.wrap');
+  let off = { x: 0, y: 0 }, drag = null;
+  try { const saved = JSON.parse(localStorage.getItem('streetSiegeCasePos')); if (saved && isFinite(saved.x) && isFinite(saved.y)) off = saved; } catch (e) {}
+  const apply = () => { caseEl.style.translate = off.x + 'px ' + off.y + 'px'; };
+  const keepOnScreen = () => {   // always leave a good chunk of the file on screen to grab
+    const r = caseEl.getBoundingClientRect(), bx = r.left - off.x, by = r.top - off.y;
+    off.x = clamp(off.x, 140 - bx - r.width, innerWidth - 140 - bx);
+    off.y = clamp(off.y, -by - r.height + 120, innerHeight - 90 - by);
+  };
+  apply();
+  caseEl.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.pointerType === 'touch' || e.target.closest('button, a, input, select, #dossier, .polaroid')) return;
+    drag = { sx: e.clientX, sy: e.clientY, ox: off.x, oy: off.y, lx: e.clientX, tilt: 0 };
+    caseEl.setPointerCapture(e.pointerId); caseEl.classList.remove('homing'); caseEl.classList.add('dragging'); e.preventDefault();
+  });
+  caseEl.addEventListener('pointermove', e => {
+    if (!drag) return;
+    off.x = drag.ox + e.clientX - drag.sx; off.y = drag.oy + e.clientY - drag.sy; keepOnScreen(); apply();
+    drag.tilt = lerp(drag.tilt, clamp((e.clientX - drag.lx) * 0.35, -5, 5), 0.3); drag.lx = e.clientX;   // swings a little as you move it
+    caseEl.style.rotate = drag.tilt.toFixed(2) + 'deg';
+  });
+  const drop = () => {
+    if (!drag) return;
+    drag = null; caseEl.classList.remove('dragging'); caseEl.style.rotate = '';
+    restartAnim(wrap, 'dropped'); sfx('step', 0.25);
+    localStorage.setItem('streetSiegeCasePos', JSON.stringify(off));
+  };
+  caseEl.addEventListener('pointerup', drop); caseEl.addEventListener('pointercancel', drop); caseEl.addEventListener('lostpointercapture', drop);
+  // double-click the file to slide it back where it started
+  caseEl.addEventListener('dblclick', e => { if (e.target.closest('button, a, input, select, #dossier')) return; off = { x: 0, y: 0 }; caseEl.classList.add('homing'); apply(); localStorage.removeItem('streetSiegeCasePos'); });
+  addEventListener('resize', () => { if (!$('menu').classList.contains('hidden')) { keepOnScreen(); apply(); } });
+  window.__caseDrag = { get off() { return off; } };
 }
 function toMenu() {
   for (const z of [...zombies]) removeZombie(z);
