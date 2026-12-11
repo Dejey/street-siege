@@ -472,7 +472,10 @@
   .mobile #menu .case { margin-left: 4vw; }
   /* hand-drawn hand cursors everywhere (open hand, pointing at buttons, pressing, grabbing); while aiming the mouse is locked and the crosshair shows instead */
   html, body, body * { cursor: var(--cur-open, auto) !important; }
-  button, .btn, a, input, select, [onclick], .polaroid, .item, .tb, #dossiertab { cursor: var(--cur-point, pointer) !important; }
+  button, .btn, a, input, select, [onclick], .polaroid, .item, .tb { cursor: var(--cur-point, pointer) !important; }
+  #dossiertab { cursor: var(--cur-pull, pointer) !important; }
+  #dossier.open #dossiertab { cursor: var(--cur-push, pointer) !important; }
+  html.cur-down #dossiertab, html.cur-down #dossier.open #dossiertab { cursor: var(--cur-pinch, grabbing) !important; }
   .item.no { cursor: var(--cur-open, default) !important; }
   html.cur-down, html.cur-down body, html.cur-down body * { cursor: var(--cur-grab, grabbing) !important; }
   html.cur-down button, html.cur-down .btn, html.cur-down a, html.cur-down input, html.cur-down select, html.cur-down .item, html.cur-down .tb { cursor: var(--cur-press, pointer) !important; }
@@ -2979,6 +2982,19 @@ $('menubtn').onclick = () => toMenu();
   root.setProperty('--cur-point', cur(POINT, 12, 2, 'pointer'));
   root.setProperty('--cur-press', cur(PRESS, 12, 6, 'pointer'));
   root.setProperty('--cur-grab', cur(GRAB, 16, 12, 'grabbing'));
+  // subject files tab: a pinching hand that pulls the file out (or tucks it back), with a marker arrow
+  const curled = '<rect x="10" y="14" width="15" height="14" rx="5"/><rect x="16" y="11.5" width="4" height="6" rx="2"/><rect x="19.6" y="12.5" width="3.8" height="5.5" rx="1.9"/>';
+  const pinchOpen = curled + '<rect x="12" y="3" width="4.2" height="14" rx="2.1" transform="rotate(-18 14 16)"/><rect x="3" y="11" width="11" height="4.2" rx="2.1" transform="rotate(-38 9 15)"/>';
+  const pinchShut = curled + '<rect x="11.5" y="5" width="4.2" height="12" rx="2.1" transform="rotate(-30 13.5 16)"/><rect x="4" y="10" width="10" height="4.2" rx="2.1" transform="rotate(-52 9 14)"/>';
+  const red = '#c8281e';
+  const arrow = dir => dir > 0
+    ? '<path d="M22 6 h8 M26.5 2.5 L30 6 L26.5 9.5" stroke="' + ink + '" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 6 h8 M26.5 2.5 L30 6 L26.5 9.5" stroke="' + red + '" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+    : '<path d="M30 6 h-8 M25.5 2.5 L22 6 L25.5 9.5" stroke="' + ink + '" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 6 h-8 M25.5 2.5 L22 6 L25.5 9.5" stroke="' + red + '" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+  const PULL = hand(pinchOpen, arrow(1) + cuffR), PUSH = hand(pinchOpen, arrow(-1) + cuffR);
+  const PINCH = hand(pinchShut, '<path d="M1 18 h4 M0.5 22 h5 M2 26 h3" stroke="' + ink + '" stroke-width="1.8" stroke-linecap="round"/><circle cx="9.6" cy="6.4" r="1.6" fill="' + red + '"/>' + cuffR);
+  root.setProperty('--cur-pull', cur(PULL, 10, 6, 'pointer'));
+  root.setProperty('--cur-push', cur(PUSH, 10, 6, 'pointer'));
+  root.setProperty('--cur-pinch', cur(PINCH, 10, 7, 'grabbing'));
   const htmlEl = document.documentElement;
   addEventListener('pointerdown', () => { if (!document.pointerLockElement) htmlEl.classList.add('cur-down'); });
   addEventListener('pointerup', () => htmlEl.classList.remove('cur-down'));
