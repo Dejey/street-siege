@@ -3749,20 +3749,37 @@ function update(dt) {
   updateHUD(dt);
 }
 
-// menu backdrop: slow orbit around the hero with a few zombies shuffling
+// menu pose: sitting on the ground, back against the sandbags, one knee up, pistol resting by it
+const MENU_POSE = {   // leaning back on the sandbags, one knee up, pistol across his chest, arm slung over the bags
+  thighL: [-1.5, 0, 0.3], shinL: [0.15, 0, 0], thighR: [-1.9, 0, -0.25], shinR: [1.3, 0, 0], footL: [0.35, 0, 0], footR: [0.3, 0, 0],
+  hips: [0, 0, 0], spine: [-0.8, 0, 0.06], chest: [-0.2, 0.1, 0], neck: [0.35, 0, 0], head: [0.25, 0.25, 0.1],
+  upper_armR: [0, 0.8, 1.3], forearmR: [0, 1.3, 0], upper_armL: [0, 0, 0.6], forearmL: [0, -0.3, 0],
+  drop: 0.82, back: 0.42
+};
+function menuRestPose(dt, t) {
+  const r = P.rig, M = MENU_POSE, breath = Math.sin(t * 1.6) * 0.025;
+  for (const k in M) if (Array.isArray(M[k])) poseV(r, k, M[k]);
+  pose(r, "chest", M.chest[0] + breath, M.chest[1], M.chest[2]);
+  pose(r, "head", M.head[0] + Math.sin(t * 0.4) * 0.04, M.head[1] + Math.sin(t * 0.3) * 0.25, M.head[2]);
+  if (r.torso) r.torso.ty = r.torso.p0.y - M.drop;
+  blendRig(r, dt, 20);
+}
+// menu backdrop: the hideout, with a few zombies shuffling past
 function menuScene(dt) {
   G.time += dt;
   const t = G.time * 0.12;
-  P.crouch = true; P.crouchW = 1; P.pitch = 0.04 + Math.sin(t * 1.7) * 0.03; P.yaw = HIDEOUT.yaw + Math.sin(t * 0.9) * 0.18;   // crouched, peeking over the sandbags
-  P.model.position.copy(P.pos); P.model.rotation.y = P.yaw; animHero(dt);
+  // lying back against the sandbags, facing us, while the dead wander past behind him
+  P.yaw = 0; P.pitch = -0.25;
+  P.model.position.set(HIDEOUT.x + 0.9, 0, HIDEOUT.z - 1.6 + MENU_POSE.back); P.model.rotation.set(0, 0, 0);
+  menuRestPose(dt, G.time);
   P.model.updateMatrixWorld(true);
   const rh = P.rig.handR.bone; rh.getWorldPosition(P.hand); rh.getWorldQuaternion(P.handQ);
-  placeWeapon(dt);
+  P.lowW = 1; P.meleeT = -1; P.throwT = -1; P.reloadT = 0; placeWeapon(dt);
   camera.layers.enable(LAYER_BODY);   // always show the hero on the menu
   // hiding in the fort: over the hero's shoulder, out over the sandbags at the street
-  const sway = Math.sin(t * 2.2) * 0.1;
-  camera.position.set(P.pos.x - 1.3 + sway, 1.25 + Math.sin(t * 1.3) * 0.03, P.pos.z + 1.7);
-  camera.lookAt(P.pos.x + 0.4, 0.8, P.pos.z - 4.5);
+  const sway = Math.sin(t * 2.2) * 0.08, Hc = HIDEOUT;
+  camera.position.set(Hc.x - 0.4 + sway, 1.4 + Math.sin(t * 1.3) * 0.03, Hc.z + 1.1);
+  camera.lookAt(Hc.x + 0.3, 0.55, Hc.z - 2.4);
   if (camera.fov !== 55) { camera.fov = 55; camera.updateProjectionMatrix(); }
   sun.position.copy(P.pos).addScaledVector(sunDir, 80); sun.target.position.copy(P.pos);
   for (const zb of zombies) {
@@ -4293,6 +4310,7 @@ requestAnimationFrame(loop);
 
 // ================= test hooks =================
 window.__ss = {
+  MENU_POSE,
   MP, mpMessage, halves, isWeak, CULL, cullScene, setView, vmGroups, G, P, zombies, colliders, WEAPONS, camera, scene, composer, bloom, gtao, grade, damageZombie, renderer, sun, grass, QUALITY,
   start: () => { startGame(); fakeLock = true; G.paused = false; $('pause').classList.add('hidden'); },
   lock: () => { fakeLock = true; G.paused = false; $('pause').classList.add('hidden'); },
