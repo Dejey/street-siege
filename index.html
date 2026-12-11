@@ -470,10 +470,22 @@
   .dn { margin-top: 3px; }
   .tip { font-family: 'Permanent Marker', cursive; color: #34501f; font-size: 13px; margin-top: 4px; line-height: 1.2; }
   .mobile #menu .case { margin-left: 4vw; }
+  /* the hand that slides the case file onto the table */
+  .case-hand { display: none; position: absolute; z-index: 3; left: -196px; top: 34%; width: 250px; pointer-events: none; transform-origin: 50% 80%; transform: rotate(74deg); }
+  .mobile .case-hand { width: 170px; left: -136px; }
   .mobile #dossier { width: 74vw; height: 86vh; top: 10px; }
   .mobile #dgrid { grid-template-columns: 1fr; }
   @media (prefers-reduced-motion: no-preference) {
     #menu:not(.hidden) .case { animation: caseIn .7s cubic-bezier(.2, .9, .25, 1.12) both; }
+    #menu:not(.hidden) .case-hand { display: block; animation: handSlide 1.7s both; }
+    @keyframes handSlide {
+      0% { translate: 0 0; scale: 1; }
+      40% { translate: 0 0; scale: 1; }                       /* rides along with the file */
+      48% { translate: 4px 2px; scale: .965; }               /* presses it down as it lands */
+      58% { translate: 0 0; scale: 1; animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+      64% { translate: -14px -4px; rotate: -3deg; }           /* fingers lift off */
+      100% { translate: -360px 90px; rotate: -14deg; }        /* and away */
+    }
     @keyframes caseIn { from { transform: translateX(-120%) rotate(-12deg); } to { transform: none; } }
     #menu:not(.hidden) .wrap { animation: none; }
     #dossier.open .dcard { animation: cardIn .4s cubic-bezier(.2, 1.3, .4, 1) both; }
@@ -514,6 +526,27 @@
 
 <div id="menu" class="screen hidden">
   <div class="case">
+  <svg class="case-hand" viewBox="0 0 220 300" aria-hidden="true">
+    <g transform="translate(7 9)" fill="rgba(0,0,0,.38)">
+      <path d="M52 300 L48 214 C40 196 30 170 24 140 C20 122 26 112 36 116 C46 120 52 140 58 156 L60 104 L58 52 C57 38 74 36 76 50 L80 100 L84 38 C85 22 104 22 104 38 L104 98 L110 46 C112 32 130 34 128 48 L124 104 L134 70 C138 58 154 62 150 76 L140 140 C138 170 136 194 132 214 L136 300 Z"/>
+    </g>
+    <path d="M44 300 L46 222 L138 222 L142 300 Z" fill="#2554b8" stroke="#1d1813" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M60 300 L62 232 M116 300 L118 232" stroke="#1b3e8c" stroke-width="3" fill="none"/>
+    <path d="M58 228 C40 200 30 172 24 140 C20 122 26 112 36 116 C46 120 52 140 58 156 L60 104 L58 52 C57 38 74 36 76 50 L80 100 L84 38 C85 22 104 22 104 38 L104 98 L110 46 C112 32 130 34 128 48 L124 104 L134 70 C138 58 154 62 150 76 L140 140 C138 170 136 196 130 228 Z"
+      fill="#e4ab84" stroke="#1d1813" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M66 214 C86 220 110 220 126 212 C120 180 122 150 128 128 C104 120 80 122 62 132 C66 160 64 190 66 214 Z" fill="#cf9269" opacity=".5"/>
+    <g fill="#f3d2b6" stroke="#8a5c3e" stroke-width="1.5">
+      <rect x="61" y="44" width="12" height="15" rx="6"/><rect x="87" y="30" width="13" height="16" rx="6.5"/>
+      <rect x="112" y="40" width="12" height="15" rx="6"/><rect x="137" y="66" width="11" height="13" rx="5.5"/><rect x="24" y="118" width="12" height="14" rx="6" transform="rotate(-24 30 125)"/>
+    </g>
+    <g fill="none" stroke="#9c6a48" stroke-width="2.2" stroke-linecap="round">
+      <path d="M62 84 q7 3 14 0 M86 76 q8 3 16 0 M112 82 q7 3 13 0 M136 100 q5 3 10 0"/>
+      <path d="M66 112 q6 4 12 1 M88 108 q7 4 14 1 M112 112 q6 4 11 1"/>
+      <path d="M80 150 q20 10 40 0" opacity=".6"/>
+    </g>
+    <path d="M70 196 q4 -3 8 0 M104 176 q3 -2 6 1 M92 204 l3 2" stroke="#7b4f33" stroke-width="2" fill="none" stroke-linecap="round" opacity=".7"/>
+    <path d="M44 222 L138 222" stroke="#1d1813" stroke-width="3.5"/>
+  </svg>
   <div class="wrap">
     <h1 class="title">STREET<span>SIEGE</span></h1>
     <div class="tag">The dead have come to the neighborhood. Grab a gun, hold the street, and see how many waves you can survive.</div>
@@ -1032,7 +1065,7 @@ function blendRig(rig, dt, k) {
     r.bone.quaternion.copy(r.aq);
     r.tq.copy(r.q0);
   }
-  const t = rig.torso; if (t) { t.bone.position.y = lerp(t.bone.position.y, t.ty, a); t.ty = t.p0.y; }
+  const t = rig.torso; if (t) { t.ay = lerp(t.ay ?? t.ty, t.ty, a); t.bone.position.y = t.ay; t.ty = t.p0.y; }   // private copy here too: the hip dip is layered on afterwards
 }
 const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const easeIn = t => { t = clamp(t, 0, 1); return t * t; };
@@ -2060,7 +2093,7 @@ function updateZombie(z, dt) {
     if (updateFuse(z, dt)) return;
     if (dist > T.reach * 0.8 && !z.holding && !z.fuse) p.addScaledVector(dir, sp * dt);
     z.yaw = angLerp(z.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 6));
-    z.phase += dt * sp * (T.run ? 2.2 : 3.7) / z.gaitK;   // stride matched to speed: no foot sliding
+    z.phase += dt * gaitRate(z, sp);   // stride matched to speed: no foot sliding
     if (dist < T.reach && z.cd <= 0 && Math.abs(p.y - gy) < 0.3 && !T.explode && z.state === 'walk') { z.state = 'attack'; z.attackT = 0; z.hitDone = false; }
   } else if (z.state === 'attack') {
     z.attackT += dt;
@@ -3731,14 +3764,82 @@ function heroIK(ch, dt, gun) {
   ch.gripW = lerp(ch.gripW || 0, target, 1 - Math.exp(-14 * dt));
   gripGun(ch, r, gun, ch.shown, ch.yaw, ch.gripW);
 }
+// ---- zombie footsteps: each foot plants on the real ground and stays put; the swing foot arcs to where the body will be ----
+const LEG_LEN = 0.85;   // hip to ankle at scale 1
+function stepLen(z) { const sc = z.root.scale.y; return Math.min(2 * LEG_LEN * sc * (z.T.run ? 0.85 : 0.45) * z.gaitK, 0.95 * LEG_LEN * sc); }
+function gaitRate(z, v) { return v * Math.PI / stepLen(z); }   // phase speed so one step covers exactly the ground the body moved
+const _sf = new V3(), _st = new V3(), _sl = new V3(), _toe = new V3(), _fd = new V3(), _fd2 = new V3(), _hp = new V3(), _kp = new V3();
 function zombieIK(z, dt) {
-  if (z.dead || z.T.crawl || z.state === 'rise' || z.state === 'down') return;
-  const moving = z.state === 'walk' && (z.animMove || 0) > 0.5 && !(z.stumble > 0);
-  plantFeet(z, z.rig, z.root, dt, {
-    yaw: z.yaw, feetY: 0, ground: (x, zz) => groundY(x, zz), lock: moving,
-    stance: side => (side === 'L' ? -1 : 1) * Math.cos(z.phase) > 0,
-  });
+  if (z.dead || z.T.crawl || z.state === "rise" || z.state === "down") { z.stepW = 0; z.steps = null; return; }
+  const moving = z.state === "walk" && (z.animMove || 0) > 0.5 && !(z.stumble > 0) && !(z.legHit > 0);
+  z.stepW = lerp(z.stepW || 0, moving ? 1 : 0, 1 - Math.exp(-(moving ? 6 : 10) * dt));
+  if (z.stepW < 0.01) {
+    z.steps = null; z.hipDrop = 0;
+    plantFeet(z, z.rig, z.root, dt, { yaw: z.yaw, feetY: 0, ground: (x, zz) => groundY(x, zz), lock: false, stance: () => false });
+    return;
+  }
+  const r = z.rig, root = z.root, sc = root.scale.y, ankle = 0.1 * sc, p = root.position, v = z._vel || _fd.set(0, 0, 0);
+  const speed = Math.hypot(v.x, v.z), Tstep = Math.PI / Math.max(1.5, gaitRate(z, Math.max(speed, 0.15)));
+  const rx = Math.cos(z.yaw), rz = -Math.sin(z.yaw);   // the zombie s left, sideways
+  _kneeDir.set(Math.sin(z.yaw), 0, Math.cos(z.yaw));
+  z.steps ||= {};
+  // 1) where each foot should be this frame
+  let drop = 0;
+  for (const side of ["L", "R"]) {
+    const foot = r["foot" + side].bone, sg = side === "L" ? 1 : -1;
+    foot.getWorldPosition(_sf);
+    let f = z.steps[side];
+    if (!f) f = z.steps[side] = { plant: new V3(_sf.x, groundY(_sf.x, _sf.z) + ankle, _sf.z), from: new V3(), to: new V3(), tgt: new V3(), swing: false, u: 0 };
+    const u = f.u = (((z.phase + sg * Math.PI / 2) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / Math.PI;   // 0..1 swinging, 1..2 planted
+    if (u < 1) {
+      const lead = (1 - u) * Tstep + Tstep * 0.5;   // land beside the hip, as far ahead as the body travels in half a step
+      _sl.set(p.x + rx * 0.11 * sc * sg + v.x * lead, 0, p.z + rz * 0.11 * sc * sg + v.z * lead);
+      if (!f.swing) { f.swing = true; f.from.copy(f.plant); }
+      const k = u * u * (3 - 2 * u), drag = z.limpSide === sg ? z.limp : 0;
+      f.to.lerpVectors(f.from, _sl, k);
+      f.to.y = groundY(f.to.x, f.to.z) + ankle + Math.sin(Math.PI * u) * (z.T.run ? 0.2 : 0.11) * sc * (1 - 0.75 * drag);
+      f.tgt.copy(f.to);
+    } else {
+      if (f.swing) { f.swing = false; f.plant.set(f.to.x, groundY(f.to.x, f.to.z) + ankle, f.to.z); }
+      f.tgt.copy(f.plant);
+    }
+    // shoved, teleported or turned too hard: put the foot down where it is now
+    if (Math.hypot(f.tgt.x - p.x, f.tgt.z - p.z) > 1.15 * LEG_LEN * sc) { f.plant.set(_sf.x, groundY(_sf.x, _sf.z) + ankle, _sf.z); f.swing = false; f.tgt.copy(f.plant); }
+    // how far the hips must sink so this leg can reach without locking straight
+    r["thigh" + side].bone.getWorldPosition(_hp); r["shin" + side].bone.getWorldPosition(_kp);
+    const leg = (_hp.distanceTo(_kp) + _kp.distanceTo(_sf)) * 0.97, dh = Math.hypot(f.tgt.x - _hp.x, f.tgt.z - _hp.z);
+    const need = _hp.y - (f.tgt.y + Math.sqrt(Math.max(0, leg * leg - dh * dh)));
+    drop = Math.max(drop, need);
+  }
+  // 2) pelvis dips at the end of each stride, like a real walk
+  drop = clamp(drop, 0, 0.25 * sc) * z.stepW;
+  z.hipDrop = lerp(z.hipDrop || 0, drop, 1 - Math.exp(-25 * dt));
+  if (r.torso && z.hipDrop > 1e-4) { r.torso.bone.position.y -= z.hipDrop / sc; root.updateMatrixWorld(true); }
+  // 3) legs reach for their targets; planted feet lie flat
+  // wide bodies (bloater) are scaled unevenly, which bends IK maths: solve with an even scale, then put the width back
+  const uneven = Math.abs(root.scale.x - sc) > 0.01, sx = root.scale.x, szz = root.scale.z;
+  for (const side of ["L", "R"]) {
+    const foot = r["foot" + side].bone, f = z.steps[side];
+    foot.getWorldPosition(_sf);
+    f.ik = (f.ik || new V3()).set(_sf.x, Math.max(_sf.y, groundY(_sf.x, _sf.z) + ankle), _sf.z).lerp(f.tgt, z.stepW);
+  }
+  if (uneven) {
+    _ikInv.copy(root.matrixWorld).invert();
+    root.scale.setScalar(sc); root.updateMatrixWorld(true);
+    for (const side of ["L", "R"]) z.steps[side].ik.applyMatrix4(_ikInv).applyMatrix4(root.matrixWorld);
+  }
+  for (const side of ["L", "R"]) {
+    const foot = r["foot" + side].bone, f = z.steps[side];
+    twoBoneIK(r["thigh" + side].bone, r["shin" + side].bone, foot, f.ik, _kneeDir, 1);
+    if (f.u >= 1 && r["toe" + side]) {
+      foot.getWorldPosition(_sf); r["toe" + side].bone.getWorldPosition(_toe);
+      _fd.copy(_toe).sub(_sf); const len = _fd.length();
+      if (len > 1e-4) { _fd.divideScalar(len); _fd2.set(_fd.x, 0, _fd.z); if (_fd2.lengthSq() > 1e-4) { _fd2.normalize(); rotateBoneWorld(foot, _fd, _fd2, z.stepW * 0.85); } }
+    }
+  }
+  if (uneven) { root.scale.set(sx, sc, szz); root.updateMatrixWorld(true); }
 }
+const _ikInv = new THREE.Matrix4();
 
 // ================= main update =================
 function updateWaves(dt) {
@@ -3821,9 +3922,10 @@ function menuScene(dt) {
       const v = zb.menuSpeed || 0.5, p = zb.root.position;
       p.x += Math.sin(zb.yaw) * v * dt;
       if (p.x > HIDEOUT.x + 20) p.x -= 40; if (p.x < HIDEOUT.x - 20) p.x += 40;
-      zb.phase += dt * v * (zb.T.run ? 2.2 : 3.7) / (zb.gaitK || 1);
+      zb.phase += dt * gaitRate(zb, v);
     }
     animZombie(zb, dt);
+    zb.root.updateMatrixWorld(true); zombieIK(zb, dt);   // feet planted on the road in the menu too
   }
 }
 
@@ -4002,7 +4104,7 @@ function updateRemoteZombie(z, dt) {
   z.yaw = angLerp(z.yaw, n.yaw, k); z.root.rotation.y = z.yaw; z.root.rotation.x = lerp(z.root.rotation.x, n.rx, k);
   if (n.st !== z.state) { if (n.st === 'down' || n.st === 'walk' || n.st === 'rise') z.t = 0; z.state = n.st; }
   const v = Math.hypot(p.x - ox, p.z - oz) / Math.max(dt, 1e-4);
-  z.phase += dt * v * (z.T.run ? 2.2 : 3.7) / z.gaitK;
+  z.phase += dt * gaitRate(z, v);
   if (Math.abs(n.phase - z.phase) < 3) z.phase += (n.phase - z.phase) * 0.08;
   z.attackT = n.att; z.spitT = n.att; z.fuse = n.fuse ? 0.5 : 0;
   z.tgt = zombieTarget(z);
