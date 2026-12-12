@@ -439,7 +439,7 @@
   }
 
   /* ---- subject files: a sheet that pulls out from behind the case file ---- */
-  #menu .case { position: relative; margin-left: 7vw; }
+  #menu .case { position: relative; margin-left: clamp(7vw, calc(50vw - 520px), 22vw); }   /* the hand sets it down nearer the middle */
   #menu .case > .wrap { margin-left: 0; position: relative; z-index: 2; }
   #dossier { position: absolute; top: 70px; left: calc(100% - 6px); width: min(540px, 50vw); height: min(560px, 76vh); z-index: 1;
     transform: translateX(-100%); transition: transform .55s cubic-bezier(.2, .9, .25, 1.05); }
@@ -723,7 +723,7 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSat: { value: 1.12 }, uTint: { value: new THREE.Color(1, 1, 1) }, uSharp: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSat: { value: 0.82 }, uTint: { value: new THREE.Color(1, 1, 1) }, uSharp: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform float uSat; uniform vec3 uTint; uniform float uSharp; uniform vec2 uTexel; varying vec2 vUv;
     void main(){
@@ -751,7 +751,7 @@ composer.addPass(fxaa);
 const setFxaaRes = () => { fxaa.material.uniforms.resolution.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio())); grade.uniforms.uTexel.value.copy(fxaa.material.uniforms.resolution.value); };
 setFxaaRes();
 let frameNo = 0, fpsT = 0, fpsN = 0, resScale = 1, slowSec = 0, fastSec = 0, lastDrop = -99, frameMax = 0;
-const RES_MIN = 0.6;
+const RES_MIN = 0.45;   // can go blurrier than before when the machine is struggling
 // pixel budget per quality level: big screens render the 3D at a lower internal resolution from the start
 const PIX_BUDGET = { low: 0.7e6, medium: 0.95e6, high: 1.2e6, ultra: 3.6e6 };
 const resCap = () => Math.max(RES_MIN, Math.min(QUALITY.level === 'ultra' ? Math.min(1.5, Math.max(1, devicePixelRatio)) : 1, Math.sqrt(PIX_BUDGET[QUALITY.level] / (innerWidth * innerHeight))));
@@ -762,18 +762,20 @@ function applyRes() {
 // like Teardown: keep the frame rate up by rendering the 3D at a lower internal resolution when needed (the UI stays sharp)
 function adaptRes(rawDt) {
   fpsT += rawDt; fpsN++; frameMax = Math.max(frameMax, rawDt);
-  if (fpsT < 1) return;
-  const fps = fpsN / fpsT, avgMs = fpsT / fpsN * 1000; fpsT = 0; fpsN = 0; G.fps = Math.round(fps);
-  updatePerf(fps, avgMs, frameMax * 1000); frameMax = 0;
+  if (fpsT < 0.5) return;   // check twice a second so drops kick in fast
+  const fps = fpsN / fpsT, avgMs = fpsT / fpsN * 1000, worst = frameMax * 1000; fpsT = 0; fpsN = 0; G.fps = Math.round(fps);
+  updatePerf(fps, avgMs, worst); frameMax = 0;
   const now = performance.now() / 1000, cap = resCap();
-  if (fps < 50) { slowSec++; fastSec = 0; } else if (fps > 57) { fastSec++; slowSec = 0; } else { slowSec = fastSec = 0; }
+  // "slow" also counts stutter: a half-second with hitches over 45 ms feels laggy even if the average looks fine
+  const slow = fps < 55 || worst > 45, fast = fps > 58 && worst < 28;
+  if (slow) { slowSec += 0.5; fastSec = 0; } else if (fast) { fastSec += 0.5; slowSec = 0; } else { slowSec = Math.max(0, slowSec - 0.25); fastSec = 0; }
   let ns = Math.min(resScale, cap);
-  // drop quickly when struggling; only creep back up after a long calm spell (no bouncing up and down)
-  if (slowSec >= 2 && ns > RES_MIN) { ns = Math.max(RES_MIN, ns - 0.1); slowSec = 0; lastDrop = now; }
-  else if (fastSec >= 5 && ns < cap && now - lastDrop > 12) { ns = Math.min(cap, ns + 0.05); fastSec = 0; }
+  // drop hard and early when struggling (bigger steps the worse it is); creep back up only after a long, steady calm
+  if (slowSec >= 1 && ns > RES_MIN) { ns = Math.max(RES_MIN, ns - (fps < 35 ? 0.2 : fps < 45 ? 0.14 : 0.08)); slowSec = 0; lastDrop = now; }
+  else if (fastSec >= 8 && ns < cap && now - lastDrop > 20) { ns = Math.min(cap, ns + 0.04); fastSec = 0; }
   if (ns !== resScale) { resScale = ns; G.res = resScale; applyRes(); }
   // performance guard: if it's still slow at the lowest resolution, turn the heaviest effects down one step at a time
-  if (resScale <= RES_MIN + 1e-3 && fps < 48) { QUALITY.slowAtMin = (QUALITY.slowAtMin || 0) + 1; if (QUALITY.slowAtMin >= 3 && QUALITY.guard < 4) { QUALITY.guard++; QUALITY.slowAtMin = 0; applyGuard(); } } else QUALITY.slowAtMin = 0;
+  if (resScale <= RES_MIN + 1e-3 && fps < 52) { QUALITY.slowAtMin = (QUALITY.slowAtMin || 0) + 1; if (QUALITY.slowAtMin >= 3 && QUALITY.guard < 4) { QUALITY.guard++; QUALITY.slowAtMin = 0; applyGuard(); } } else QUALITY.slowAtMin = 0;
 }
 renderer.info.autoReset = false;
 const perfEl = document.createElement('div'); perfEl.id = 'perf'; perfEl.className = 'hidden'; document.body.appendChild(perfEl);
@@ -801,9 +803,9 @@ addEventListener('resize', () => {
 
 // ---- day -> dusk -> night as the waves go on ----
 const SKY = [
-  { elev: 40, turb: 2.2, ray: 1.1, mie: 0.003, sc: 0xfff0d8, si: 3.4, hi: 0.18, fog: 0xa9c3e0, near: 70, far: 280, exp: 0.82, env: 0.42, tint: [1, 1, 1], lelev: 40 },
-  { elev: 2.5, turb: 6, ray: 2.5, mie: 0.005, sc: 0xffa060, si: 2.6, hi: 0.14, fog: 0xb98868, near: 45, far: 200, exp: 0.9, env: 0.45, tint: [1.05, 0.97, 0.9], lelev: 14 },
-  { elev: -7, turb: 2, ray: 0.6, mie: 0.002, sc: 0x8fa8ff, si: 0.9, hi: 0.1, fog: 0x0f1628, near: 18, far: 95, exp: 1.2, env: 1.6, tint: [0.88, 0.95, 1.12], lelev: 42 },
+  { elev: 32, turb: 10, ray: 0.45, mie: 0.014, sc: 0xffd29a, si: 2.7, hi: 0.17, fog: 0x8f8670, near: 30, far: 175, exp: 0.84, env: 0.36, tint: [1.06, 1.0, 0.86], lelev: 36 },   // ash-choked day
+  { elev: 2.5, turb: 12, ray: 1.6, mie: 0.016, sc: 0xff8a40, si: 2.3, hi: 0.13, fog: 0x7a4a30, near: 24, far: 140, exp: 0.9, env: 0.4, tint: [1.1, 0.92, 0.8], lelev: 14 },     // burning dusk
+  { elev: -7, turb: 2, ray: 0.6, mie: 0.002, sc: 0x9aa2c8, si: 0.8, hi: 0.09, fog: 0x14110e, near: 14, far: 85, exp: 1.2, env: 1.4, tint: [0.95, 0.95, 1.02], lelev: 42 },      // murky night
 ];
 const lampMats = [], lampPools = [], envMats = new Set();
 let ATM = 0, ENV_LEVEL = 0.42;
@@ -942,10 +944,11 @@ function blotches(g, w, h, n, cols, rmin, rmax, alpha) {
   g.globalAlpha = 1;
 }
 const grassTex = canvasTex(512, 512, (g, w, h) => {
-  g.fillStyle = '#3f6a2a'; g.fillRect(0, 0, w, h);
-  blotches(g, w, h, 60, ['#4f7d33', '#365e22', '#5a8538', '#5c6b2c', '#2f5420'], 30, 110, 0.55);
+  g.fillStyle = '#5b5832'; g.fillRect(0, 0, w, h);   // dead, trampled lawn
+  blotches(g, w, h, 60, ['#6b6236', '#4a4a2a', '#706a3c', '#5a4a30', '#3f4426'], 30, 110, 0.55);
+  blotches(g, w, h, 18, ['#4a3a26', '#3d3020'], 20, 70, 0.6);   // bare dirt patches
   for (let i = 0; i < 26000; i++) {
-    const c = ['#4f8236', '#3a6526', '#5f9240', '#2e5220', '#6a8f3e'][i % 5];
+    const c = ['#6e6a3a', '#57532e', '#7d7444', '#4d5230', '#8a7c4a'][i % 5];
     g.strokeStyle = c; g.lineWidth = 1; g.beginPath();
     const x = Math.random() * w, y = Math.random() * h; g.moveTo(x, y); g.lineTo(x + rand(-1.5, 1.5), y - rand(2, 5)); g.stroke();
   }
@@ -959,8 +962,14 @@ const roadTex = canvasTex(256, 256, (g, w, h) => {
   blotches(g, w, h, 14, ['#2c2d30', '#47484c'], 10, 40, 0.5);
   g.strokeStyle = 'rgba(20,20,22,.7)'; g.lineWidth = 1;
   for (let i = 0; i < 7; i++) { let x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += rand(-10, 10); y += rand(-10, 10); g.lineTo(x, y); } g.stroke(); }
-  g.fillStyle = '#e8c43a'; g.fillRect(0, 124, 128, 8);
-  g.fillStyle = '#e9e9e4'; g.fillRect(0, 10, 256, 5); g.fillRect(0, 241, 256, 5);
+  g.globalAlpha = 0.55; g.fillStyle = '#c9ad3c'; g.fillRect(0, 124, 128, 8);   // faded paint
+  g.fillStyle = '#c9c7bd'; g.fillRect(0, 10, 256, 5); g.fillRect(0, 241, 256, 5); g.globalAlpha = 1;
+  blotches(g, w, h, 5, ['#18181a', '#141416'], 6, 16, 0.9);                // potholes
+  blotches(g, w, h, 6, ['#1d1b22', '#22201c'], 10, 26, 0.45);              // oil
+  blotches(g, w, h, 3, ['#3a0d0a', '#4a120c'], 8, 22, 0.55);               // dried blood
+  g.strokeStyle = 'rgba(60,14,10,.45)'; g.lineWidth = 3; g.beginPath(); g.moveTo(rand(0, 256), rand(40, 210)); for (let k = 0; k < 5; k++) g.lineTo(rand(0, 256), rand(40, 210)); g.stroke();   // drag mark
+  g.strokeStyle = 'rgba(14,14,16,.75)'; g.lineWidth = 1.5;
+  for (let i = 0; i < 6; i++) { let x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 10; k++) { x += rand(-14, 14); y += rand(-14, 14); g.lineTo(x, y); } g.stroke(); }   // big cracks
 }, 300 / 8, 1);
 const road = new THREE.Mesh(new THREE.PlaneGeometry(300, 8), addDetail(new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.85 }), { freq: 0.3, amp: 0.12 }));
 road.rotation.x = -Math.PI / 2; road.position.y = 0.01; road.receiveShadow = true;
@@ -969,6 +978,9 @@ scene.add(road);
 const walkTex = canvasTex(256, 256, (g, w, h) => {
   speckle(g, w, h, '#b9b5ad', 4000, ['#c4c0b8', '#aca89f']);
   g.fillStyle = '#8f8b84'; g.fillRect(0, 0, 3, 256); g.fillRect(0, 0, 256, 3);
+  blotches(g, w, h, 10, ['#6e6a60', '#5e5a50', '#7a6e58'], 10, 40, 0.5);   // grime
+  blotches(g, w, h, 2, ['#4a1610'], 6, 16, 0.5);                           // blood
+  g.strokeStyle = 'rgba(40,38,34,.6)'; g.lineWidth = 1.2; for (let i = 0; i < 4; i++) { let x = rand(0, 256), y = rand(0, 256); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += rand(-12, 12); y += rand(-12, 12); g.lineTo(x, y); } g.stroke(); }
 }, 300 / 3.45, 1);
 const SIDEWALK_H = 0.13;
 for (const s of [-1, 1]) {
@@ -1556,6 +1568,42 @@ function rayCapsule(o, d, a, b, r) {
 }
 
 
+// boarded-up windows: find every window pane in the map and nail planks over about half of them
+{
+  map.updateMatrixWorld(true);
+  const wins = [], v = new V3();
+  map.traverse(o => {
+    if (!o.isMesh || o.material?.name !== 'NH Window Glass') return;
+    // each pane is a separate little piece of geometry: join vertices that share triangles (or the same spot) into panes
+    const g = o.geometry, p = g.attributes.position, n = p.count, par = Int32Array.from({ length: n }, (_, i) => i);
+    const find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, join = (a, b) => { a = find(a); b = find(b); if (a !== b) par[a] = b; };
+    const idx = g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i);
+    for (let i = 0; i < idx.length; i += 3) { join(idx[i], idx[i + 1]); join(idx[i], idx[i + 2]); }
+    const seen = new Map(); for (let i = 0; i < n; i++) { const k = p.getX(i).toFixed(3) + ',' + p.getY(i).toFixed(3) + ',' + p.getZ(i).toFixed(3); if (seen.has(k)) join(i, seen.get(k)); else seen.set(k, i); }
+    const groups = new Map();
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const r = find(i); let w = groups.get(r); if (!w) groups.set(r, w = { min: v.clone(), max: v.clone() }); else { w.min.min(v); w.max.max(v); } }
+    wins.push(...groups.values());
+  });
+  const plankMat = addDetail(new THREE.MeshStandardMaterial({ color: 0x7a5c3c, roughness: 0.95 }), { freq: 3, amp: 0.35 });
+  const boards = [];
+  for (const w of wins) {
+    const sx = w.max.x - w.min.x, sy = w.max.y - w.min.y, sz = w.max.z - w.min.z;
+    if (sy < 0.3 || Math.random() > 0.5) continue;
+    const alongX = sx > sz, width = alongX ? sx : sz, c = w.min.clone().add(w.max).multiplyScalar(0.5);
+    const ang = Math.atan2(sy, width), len = Math.hypot(width, sy) * 0.98;
+    for (const side of [-1, 1]) for (const a of (Math.random() < 0.5 ? [ang, -ang] : [0.1, -0.06, 0.04])) {   // an X, or three across
+      const off = (alongX ? sz : sx) / 2 + 0.03, pos = c.clone();
+      if (alongX) pos.z += side * off; else pos.x += side * off;
+      const across = Math.abs(a) < 0.2;
+      if (across) pos.y += (a === 0.1 ? sy * 0.3 : a === -0.06 ? 0 : -sy * 0.3);
+      boards.push({ pos, ry: alongX ? 0 : Math.PI / 2, rz: a, len: across ? width + 0.25 : len });
+    }
+  }
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.13, 0.035), plankMat, Math.max(1, boards.length)), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
+  boards.forEach((b, i) => { e.set(0, b.ry, b.rz + rand(-0.04, 0.04)); q.setFromEuler(e); im.setMatrixAt(i, m4.compose(b.pos, q, new V3(b.len, 1, 1))); });
+  im.count = boards.length; im.castShadow = im.receiveShadow = true; scene.add(im);
+  console.log('boarded windows', boards.length, 'of', wins.length, 'panes');
+}
 // warm light pools under the street lamps (only at night)
 const lampCones = [];
 {
@@ -1590,9 +1638,9 @@ function mapLook(name, mat) {
   if (n.startsWith('NH Wall')) return [[r, 0, 1, 0], [0.5, 0.08]];
   if (n.startsWith('NH Roof')) return [[0.85, 0, 2, 0], [0.6, 0.1]];
   if (n === 'NH Brick') return [[r, 0, 0, 0], [1.4, 0.2]];
-  if (n === 'NH Window Glass') return [[0.06, 0.2, 0, 0], [1, 0], 0.6];
-  if (n.startsWith('NH Car')) return [[0.28, 0.45, 0, 0], [2, 0.03]];
-  if (n.startsWith('NH Leaves') || n === 'NH Hedge') return [[r, 0, 0, 0], [1.8, 0.28]];
+  if (n === 'NH Window Glass') return [[0.35, 0.1, 6, 0], [1, 0], 0.25];
+  if (n.startsWith('NH Car')) return [[0.8, 0.3, 5, 0], [2, 0.3]];
+  if (n.startsWith('NH Leaves') || n === 'NH Hedge') return [[r, 0, 4, 0], [1.8, 0.28]];
   if (n === 'NH Tree Trunk') return [[r, 0, 0, 0], [3, 0.3]];
   if (n === 'NH Concrete' || n === 'NH White Trim') return [[r, 0, 3, 0], [0.9, 0.1]];
   if (n === 'NH Lamp Glass') return [[0.2, 0, 0, 1], [1, 0]];
@@ -1622,6 +1670,24 @@ mapMat.onBeforeCompile = (sh) => {
         diffuseColor.rgb *= (0.7 + 0.3 * edge) * (0.9 + 0.2 * ssHash(floor(vec3(c2, r2, 0.0))));
       } else if (kind == 3) {
         diffuseColor.rgb *= mix(0.65, 1.0, smoothstep(0.0, 0.9, vSSPos.y));
+      } else if (kind == 4) {   // dying foliage: olive and brown
+        float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l * 2.0, l * 1.6, l * 0.75), 0.78);
+      } else if (kind == 5) {   // burnt, rusting cars
+        float rs = ssTex(vSSPos * 1.3).r;
+        diffuseColor.rgb = mix(diffuseColor.rgb * 0.3, vec3(0.33, 0.15, 0.06), smoothstep(0.42, 0.68, rs));
+        diffuseColor.rgb *= 1.0 - 0.6 * smoothstep(0.6, 0.85, ssTex(vSSPos * 0.6).g);
+      } else if (kind == 6) {   // filthy, smashed glass
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.045, 0.04), 0.6);
+      }
+      if (vMat.w < 0.5) {   // the whole town: soot patches, rain streaks down the walls, dirt splashed up from the ground, colour drained
+        float big = ssTex(vSSPos * 0.11).r;
+        diffuseColor.rgb *= 1.0 - 0.42 * smoothstep(0.56, 0.82, big);
+        float wall = step(0.6, 1.0 - abs(vSSNrm.y));
+        float streak = smoothstep(0.58, 0.95, ssTex(vec3((vSSPos.x + vSSPos.z) * 2.2, vSSPos.y * 0.07, 0.0)).g);
+        diffuseColor.rgb *= 1.0 - 0.32 * streak * wall;
+        diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.72, 0.64, 0.54), diffuseColor.rgb, smoothstep(0.0, 1.3, vSSPos.y));
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.72) * vec3(1.0, 0.97, 0.9);
       }
     }`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
     roughnessFactor = clamp(vMat.x + (ssTex(vSSPos * vDet.x * 3.0).g - 0.5) * 0.2, 0.04, 1.0);`)
@@ -1757,10 +1823,174 @@ const HIDEOUT = { x: 4, z: 11.4, yaw: Math.PI, light: null };
   lantern.position.set(H.x + 1.2, 0.43, H.z + 0.85); grp.add(lantern);
   H.light = new THREE.PointLight(0xffb060, 4.5, 7, 2); H.light.position.set(H.x + 1.2, 0.75, H.z + 0.85); grp.add(H.light);
 }
+// ---- the apocalypse: wrecks, fires, smoke, ash and junk everywhere ----
+// one shared GPU particle look: each system is ONE draw call no matter how many puffs it has
+const softTex = (soft, noisy) => canvasTex(64, 64, (g, w, h) => {
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 31); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(soft, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  if (noisy) { g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 70; i++) { g.fillStyle = 'rgba(0,0,0,' + rand(0.05, 0.25) + ')'; g.beginPath(); g.arc(rand(0, 64), rand(0, 64), rand(2, 9), 0, 7); g.fill(); } }
+});
+const PART_VS = `attribute float aSize; attribute float aAlpha; attribute vec3 aCol; uniform float uScale; varying float vAlpha; varying vec3 vCol; varying float vDepth;
+  void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale / max(0.1, -mv.z); gl_Position = projectionMatrix * mv; vAlpha = aAlpha; vCol = aCol; vDepth = -mv.z; }`;
+const PART_FS = `uniform sampler2D uTex; uniform vec3 uFog; uniform vec2 uFogR; uniform float uFogK; varying float vAlpha; varying vec3 vCol; varying float vDepth;
+  void main(){ vec4 t = texture2D(uTex, gl_PointCoord); float f = smoothstep(uFogR.x, uFogR.y, vDepth) * uFogK; gl_FragColor = vec4(mix(vCol, uFog, f), t.a * vAlpha); }`;
+const partSystems = [];
+function makeParts(n, tex, additive, fogK = 0.7) {
+  const geo = new THREE.BufferGeometry();
+  const P3 = new Float32Array(n * 3), S = new Float32Array(n), A = new Float32Array(n), C = new Float32Array(n * 3);
+  geo.setAttribute('position', new THREE.BufferAttribute(P3, 3)); geo.setAttribute('aSize', new THREE.BufferAttribute(S, 1));
+  geo.setAttribute('aAlpha', new THREE.BufferAttribute(A, 1)); geo.setAttribute('aCol', new THREE.BufferAttribute(C, 3));
+  const mat = new THREE.ShaderMaterial({ vertexShader: PART_VS, fragmentShader: PART_FS, transparent: true, depthWrite: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    uniforms: { uTex: { value: tex }, uScale: { value: 400 }, uFog: { value: new THREE.Color() }, uFogR: { value: new THREE.Vector2(50, 200) }, uFogK: { value: fogK } } });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = additive ? 6 : 4; scene.add(pts);
+  const sys = { pts, P3, S, A, C, n, geo, mat }; partSystems.push(sys); return sys;
+}
+const DOOM = { fires: [], smokes: [], lights: [] };
+{
+  const charred = addDetail(new THREE.MeshStandardMaterial({ color: 0x1d1a17, roughness: 1, metalness: 0.15 }), { freq: 1.6, amp: 0.45 });
+  const rust = addDetail(new THREE.MeshStandardMaterial({ color: 0x5a2f18, roughness: 0.95, metalness: 0.3 }), { freq: 2.2, amp: 0.5 });
+  const metal = addDetail(new THREE.MeshStandardMaterial({ color: 0x3a3a3c, roughness: 0.7, metalness: 0.6 }), { freq: 2, amp: 0.3 });
+  const add = (geo, mat, x, y, z, ry = 0, rx = 0, rz = 0, grp = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; grp.add(m); return m; };
+  // burnt-out car wrecks sitting in the road (one on its roof)
+  const wreck = (x, z, ry, flipped) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+    const lift = flipped ? 0 : 0.18;
+    add(new THREE.BoxGeometry(4.2, 0.62, 1.9), charred, 0, lift + 0.33, 0, 0, 0, flipped ? 0 : 0.04, g);
+    add(new THREE.BoxGeometry(2.1, 0.55, 1.7), flipped ? charred : rust, -0.15, flipped ? 0.0 + 0.28 : lift + 0.9, 0, 0, 0, 0, g).scale.set(1, flipped ? 0.9 : 1, 1);
+    if (flipped) g.children[0].position.y = 0.86;   // body on top, cabin crushed underneath
+    for (const [wx, wz] of [[1.35, 0.95], [-1.35, 0.95], [1.35, -0.95], [-1.35, -0.95]]) if (Math.random() < 0.6) add(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 12), metal, wx, flipped ? 1.25 : 0.25, wz, 0, Math.PI / 2, 0, g);   // bare rims
+    const c = Math.cos(ry), s = Math.sin(ry), hx = Math.abs(c) * 2.1 + Math.abs(s) * 0.95, hz = Math.abs(s) * 2.1 + Math.abs(c) * 0.95;
+    colliders.push({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, y1: flipped ? 1.25 : 1.2, big: true, name: 'wreck' });
+    return g;
+  };
+  wreck(-30, 1.1, 0.35, false); wreck(24, -1.6, -0.5, false); wreck(41, 1.4, 1.25, true); wreck(-47, -1.0, 2.6, false);
+  // burning barrels
+  const barrelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.9, 14, 1, true);
+  for (const [x, z] of [[9.2, 9.6], [-18, -9.8], [33, 9.5]]) { add(barrelGeo, rust, x, 0.45, z).material.side = THREE.DoubleSide; colliders.push({ x0: x - 0.32, x1: x + 0.32, z0: z - 0.32, z1: z + 0.32, y1: 0.9, name: 'barrel' }); DOOM.fires.push({ x, y: 0.85, z, r: 0.22, h: 0.9, n: 22 }); }
+  DOOM.fires.push({ x: -30.2, y: 1.15, z: 1.1, r: 0.7, h: 1.6, n: 34 });   // the wreck in the road is still burning
+  for (const f of DOOM.fires) DOOM.smokes.push({ x: f.x, y: f.y + f.h * 0.7, z: f.z, n: f.r > 0.5 ? 26 : 12, size: f.r > 0.5 ? [1.2, 6] : [0.6, 3.2], life: f.r > 0.5 ? 8 : 6, rise: 1.1, col: 0.1 });
+  DOOM.smokes.push({ x: 24, y: 1.0, z: -1.6, n: 10, size: [0.8, 4], life: 7, rise: 0.7, col: 0.22 });                // smouldering wreck
+  for (const [x, z] of [[-95, -70], [80, 75], [130, -40]]) DOOM.smokes.push({ x, y: 0, z, n: 34, size: [8, 34], life: 16, rise: 3.2, col: 0.12, far: true });   // the town burning in the distance
+  // fire light: only two real lights, the rest is glow (cheap)
+  for (const f of [DOOM.fires[0], DOOM.fires[3]]) { const l = new THREE.PointLight(0xff8a3a, 0, 9, 2); l.position.set(f.x, f.y + 0.6, f.z); scene.add(l); DOOM.lights.push({ l, f }); }
+  // junk everywhere: paper, planks, tyres, bricks
+  const junk = [
+    [new THREE.BoxGeometry(0.28, 0.01, 0.2), new THREE.MeshStandardMaterial({ color: 0xc9c2ae, roughness: 1 }), 160, 0],
+    [new THREE.BoxGeometry(1.4, 0.05, 0.16), addDetail(new THREE.MeshStandardMaterial({ color: 0x6e5236, roughness: 0.95 }), { freq: 3, amp: 0.3 }), 40, 0.03],
+    [new THREE.TorusGeometry(0.3, 0.11, 8, 14), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 }), 14, 0.1],
+    [new THREE.BoxGeometry(0.22, 0.08, 0.11), addDetail(new THREE.MeshStandardMaterial({ color: 0x7a3626, roughness: 1 }), { freq: 4, amp: 0.3 }), 60, 0.04],
+    [new THREE.BoxGeometry(0.5, 0.35, 0.4), new THREE.MeshStandardMaterial({ color: 0x8a6d47, roughness: 1 }), 10, 0.17],   // soggy cardboard boxes
+  ];
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sv = new V3(), pv = new V3();
+  for (const [geo, mat, count, y] of junk) {
+    const im = new THREE.InstancedMesh(geo, mat, count); im.castShadow = im.receiveShadow = true; let n = 0, tries = 0;
+    while (n < count && tries++ < count * 30) {
+      const x = rand(B.x0 + 2, B.x1 - 2), z = Math.random() < 0.55 ? rand(-7.3, 7.3) : rand(B.z0 + 2, B.z1 - 2);
+      if (insideAny(x, z, 0.4) || Math.hypot(x - HIDEOUT.x, z - HIDEOUT.z) < 3.5) continue;
+      const torus = geo.type === 'TorusGeometry', lie = torus ? Math.PI / 2 : 0;
+      e.set(lie + rand(-0.08, 0.08), Math.random() * 6.28, rand(-0.06, 0.06)); q.setFromEuler(e); const sc = rand(0.8, 1.3); sv.set(sc, sc, sc);
+      pv.set(x, groundY(x, z) + y * sc, z); im.setMatrixAt(n++, m4.compose(pv, q, sv));
+    }
+    im.count = n; scene.add(im);
+  }
+  // particles
+  DOOM.fireP = makeParts(DOOM.fires.reduce((a, f) => a + f.n, 0), softTex(0.35), true, 0);
+  DOOM.smokeP = makeParts(DOOM.smokes.reduce((a, s) => a + s.n, 0), softTex(0.5, true), false, 0.55);
+  DOOM.ashP = makeParts(650, softTex(0.4), false, 0.3);
+  // give every puff a random start so nothing pulses in sync
+  DOOM.fireSeed = Float32Array.from({ length: DOOM.fireP.n }, () => Math.random());
+  DOOM.smokeSeed = Float32Array.from({ length: DOOM.smokeP.n }, () => Math.random());
+  DOOM.ash = Float32Array.from({ length: DOOM.ashP.n * 4 }, () => Math.random());
+}
+const _dbs = new THREE.Vector2();
+function updateDoom(now) {
+  const t = now * 0.001, dt = Math.min(0.05, t - (DOOM.lastT ?? t)); DOOM.lastT = t;
+  renderer.getDrawingBufferSize(_dbs);
+  const scale = _dbs.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)), night = clamp((ATM - 0.3) / 0.4, 0, 1);
+  for (const s of partSystems) { s.mat.uniforms.uScale.value = scale; s.mat.uniforms.uFog.value.copy(scene.fog.color); s.mat.uniforms.uFogR.value.set(scene.fog.near, scene.fog.far); }
+  // flames: each tongue licks up, shrinks and goes from yellow to red
+  { const S = DOOM.fireP; let i = 0;
+    for (const f of DOOM.fires) for (let k = 0; k < f.n; k++, i++) {
+      const sd = DOOM.fireSeed[i], life = (t * (1.3 + sd * 0.8) + sd * 7) % 1, a = sd * 40 + Math.floor(t * (1.3 + sd * 0.8) + sd * 7) * 2.4;
+      const rr = f.r * (1 - life * 0.6) * (0.4 + 0.6 * ((sd * 13.7) % 1));
+      S.P3[i * 3] = f.x + Math.cos(a) * rr + Math.sin(t * 7 + sd * 9) * 0.05; S.P3[i * 3 + 1] = f.y + life * f.h; S.P3[i * 3 + 2] = f.z + Math.sin(a) * rr;
+      S.S[i] = f.r * (1.6 - life * 1.2) * (0.8 + 0.4 * sd); S.A[i] = (1 - life) * Math.min(1, life * 8) * (0.55 + 0.35 * night);
+      S.C[i * 3] = 1; S.C[i * 3 + 1] = lerp(0.75, 0.22, life); S.C[i * 3 + 2] = lerp(0.3, 0.04, life);
+    }
+    S.geo.attributes.position.needsUpdate = S.geo.attributes.aSize.needsUpdate = S.geo.attributes.aAlpha.needsUpdate = S.geo.attributes.aCol.needsUpdate = true; }
+  // smoke: rolls up, spreads, drifts with the wind, fades out
+  { const S = DOOM.smokeP; let i = 0;
+    for (const s of DOOM.smokes) for (let k = 0; k < s.n; k++, i++) {
+      const sd = DOOM.smokeSeed[i], life = (t / s.life + sd) % 1, up = life * s.life * s.rise;
+      S.P3[i * 3] = s.x + life * life * s.life * 0.6 + Math.sin(sd * 30 + t * 0.3) * s.size[0] * 0.3; S.P3[i * 3 + 1] = s.y + up; S.P3[i * 3 + 2] = s.z + Math.cos(sd * 30) * s.size[0] * 0.3 + life * s.life * 0.2;
+      S.S[i] = lerp(s.size[0], s.size[1], Math.sqrt(life)); S.A[i] = Math.min(1, life * 6) * (1 - life) * (s.far ? 0.55 : 0.5);
+      const c = s.col * (1 + sd * 0.4) * (1 - 0.6 * night); S.C[i * 3] = c * 1.05; S.C[i * 3 + 1] = c; S.C[i * 3 + 2] = c * 0.92;
+    }
+    S.geo.attributes.position.needsUpdate = S.geo.attributes.aSize.needsUpdate = S.geo.attributes.aAlpha.needsUpdate = S.geo.attributes.aCol.needsUpdate = true; }
+  // ash: grey flakes drifting down around the camera, endlessly
+  { const S = DOOM.ashP, R = 22, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, A = DOOM.ash, md = (v, m) => ((v % m) + m) % m;
+    for (let i = 0; i < S.n; i++) {   // fixed in the world, wrapped into a box around the camera
+      const ax = A[i * 4], ay = A[i * 4 + 1], az = A[i * 4 + 2], sp = A[i * 4 + 3];
+      S.P3[i * 3] = cx - R + md(ax * 2 * R + t * 0.35 + Math.sin(t * 0.8 + sp * 20) * 0.25 - (cx - R), 2 * R);
+      S.P3[i * 3 + 1] = cy - 6 + md(ay * 18 - t * (0.35 + sp * 0.45), 18);
+      S.P3[i * 3 + 2] = cz - R + md(az * 2 * R + t * 0.12 + Math.cos(t * 0.6 + sp * 14) * 0.2 - (cz - R), 2 * R);
+      S.S[i] = 0.05 + sp * 0.06; S.A[i] = 0.75; const g = 0.55 + sp * 0.25 - 0.35 * night; S.C[i * 3] = g; S.C[i * 3 + 1] = g * 0.97; S.C[i * 3 + 2] = g * 0.93;
+    }
+    S.geo.attributes.position.needsUpdate = S.geo.attributes.aSize.needsUpdate = S.geo.attributes.aAlpha.needsUpdate = S.geo.attributes.aCol.needsUpdate = true;
+    S.pts.visible = QUALITY.level !== 'low'; }
+  // flickering fire light (high/ultra only)
+  const lit = (QUALITY.level === 'high' || QUALITY.level === 'ultra') && QUALITY.guard < 2;
+  for (const { l } of DOOM.lights) { l.visible = lit; l.intensity = (3 + 3 * night) * (0.75 + 0.25 * Math.sin(t * 17 + l.position.x) + Math.random() * 0.2); }
+  updateImpacts(dt);
+}
+// ---- bullet impacts: what the round hits decides what flies (dirt and grass on lawns, chips on concrete, sparks on metal) ----
+const holeTex = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 30); gr.addColorStop(0, 'rgba(8,6,4,1)'); gr.addColorStop(0.3, 'rgba(25,20,15,.9)'); gr.addColorStop(0.55, 'rgba(60,50,40,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
+const HOLE_MAX = 260;
+const holeIM = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: holeTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -6 }), HOLE_MAX);
+{ const z0 = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < HOLE_MAX; i++) holeIM.setMatrixAt(i, z0); holeIM.frustumCulled = false; holeIM.renderOrder = 3; scene.add(holeIM); }
+let holeNext = 0;
+const _hq = new THREE.Quaternion(), _hz = new V3(0, 0, 1), _hm = new THREE.Matrix4(), _hs = new V3(), _hp2 = new V3();
+const tufts = [];   // little clumps of grass that get kicked up and tumble back down
+const tuftGeo = new THREE.PlaneGeometry(0.17, 0.08), tuftMat = new THREE.MeshStandardMaterial({ color: 0x9a8e52, roughness: 1, side: THREE.DoubleSide });
+function surfaceImpact(hp, d) {
+  const gy = groundY(hp.x, hp.z), onGround = hp.y < gy + 0.06, az = Math.abs(hp.z);
+  const n = onGround ? new V3(0, 1, 0) : surfaceNormal(hp);
+  const kind = onGround ? (az < 4 ? 'road' : az < 7.45 ? 'walk' : 'lawn') : 'wall';
+  const near = hp.distanceTo(camera.position) < 45;
+  if (kind === 'lawn') {
+    emit(hp, 16, 0x4a3420, 3.4, 0.065, 0.8, 10, 1.8);        // dirt clods
+    emit(hp, 9, 0x8a8048, 1.8, 0.05, 1.1, 3, 1.5);            // dry grass bits fluttering
+    emit(hp, 5, 0x7a6a50, 0.8, 0.24, 1.5, -0.25, 0.7);        // a puff of dust that hangs
+    if (near) for (let i = 0; i < 5; i++) {
+      const m = new THREE.Mesh(tuftGeo, tuftMat); m.position.copy(hp).y += 0.12; scene.add(m);
+      tufts.push({ m, v: new V3(rand(-1, 1), rand(1.6, 3), rand(-1, 1)), s: new V3(rand(-12, 12), rand(-12, 12), rand(-12, 12)), t: 0 });
+    }
+  } else if (kind === 'walk') {
+    emit(hp, 6, 0xb5b0a6, 2.8, 0.035, 0.45, 9, 1.2); emit(hp, 3, 0x9e9a92, 0.7, 0.12, 0.9, -0.2, 0.5); emit(hp, 2, 0xffe08a, 3, 0.02, 0.15, 6);
+  } else if (kind === 'road') {
+    emit(hp, 5, 0x3b3b3d, 2.4, 0.035, 0.45, 9, 1.2); emit(hp, 3, 0x6c6a66, 0.7, 0.12, 0.9, -0.2, 0.5); emit(hp, 3, 0xffd070, 3.5, 0.02, 0.16, 6);
+  } else {
+    emit(hp, 5, 0xffe08a, 3.4, 0.025, 0.2, 6, 1, n); emit(hp, 5, 0x8a8478, 1.8, 0.05, 0.6, 5, 1, n); emit(hp, 2, 0x9a958c, 0.5, 0.14, 1.0, -0.2, 0.5, n);
+  }
+  // leave a mark (ground marks are bigger and softer)
+  _hq.setFromUnitVectors(_hz, n); const sz = kind === 'lawn' ? rand(0.3, 0.4) : kind === 'wall' ? rand(0.07, 0.1) : rand(0.1, 0.14);
+  _hs.set(sz, sz, sz); _hp2.copy(hp).addScaledVector(n, 0.012);
+  holeIM.setMatrixAt(holeNext, _hm.compose(_hp2, _hq, _hs)); holeNext = (holeNext + 1) % HOLE_MAX; holeIM.instanceMatrix.needsUpdate = true;
+}
+function updateImpacts(dt) {
+  for (let i = tufts.length - 1; i >= 0; i--) {
+    const u = tufts[i], p = u.m.position; u.t += dt;
+    u.v.y -= 6 * dt; u.v.multiplyScalar(Math.exp(-1.8 * dt)); p.addScaledVector(u.v, dt);
+    u.m.rotation.x += u.s.x * dt; u.m.rotation.y += u.s.y * dt; u.m.rotation.z += u.s.z * dt;
+    const gy = groundY(p.x, p.z) + 0.01; if (p.y < gy) { p.y = gy; u.v.set(0, 0, 0); u.s.set(0, 0, 0); }
+    if (u.t > 4) { scene.remove(u.m); tufts.splice(i, 1); }
+  }
+}
 // ---- swaying grass tufts on the lawns ----
 const grass = (() => {
   const pos = [], col = [], hf = [];
-  const base = new THREE.Color(0x2c4a1c), tip = new THREE.Color(0x7a9a42);
+  const base = new THREE.Color(0x3e3c22), tip = new THREE.Color(0x9a8c52);   // dry, dead straw
   for (let b = 0; b < 4; b++) {
     const a = Math.random() * Math.PI, ox = rand(-0.14, 0.14), oz = rand(-0.14, 0.14), h = rand(0.22, 0.48), w = rand(0.025, 0.04), lean = rand(-0.12, 0.12);
     const ca = Math.cos(a), sa = Math.sin(a);
@@ -1883,9 +2113,85 @@ function makeZombie(type, x, z) {
   zb.id = ++ZID; zombies.push(zb);
   decorateZombie(zb);
   if (G.state === 'playing' && ZINTRO[type] && !G.seen[type]) { G.seen[type] = true; killFeed('<b>NEW</b> ' + ZINTRO[type]); }
-  emit(new V3(x, 0.1, z), 18, 0x5a4026, 3, 0.07, 1.2, 6);
-  sfx('rise', distVol(root.position, 30) * 0.8);
+  sfx('rise', distVol(root.position, 30) * 0.5);   // low rumble; the real burst comes a moment later (riseFX)
   return zb;
+}
+// ---- rising out of the ground ----
+const RISE_T = 1.9;
+function riseY(t, d) {   // how far below ground the feet are: hidden, fist bursts up, jerky hauling, climbs out
+  if (t < 0.35) return -d;
+  if (t < 0.5) return lerp(-d, -0.82 * d, 1 - (1 - (t - 0.35) / 0.15) ** 3);
+  if (t < 0.8) return -0.82 * d + Math.sin(t * 40) * 0.012;
+  if (t < 1.3) { const u = (t - 0.8) / 0.5; return -0.82 * d + 0.52 * d * clamp(u - Math.sin(u * Math.PI * 6) / (Math.PI * 6) * 0.95, 0, 1); }
+  if (t < 1.65) return lerp(-0.3 * d, 0, 1 - (1 - (t - 1.3) / 0.35) ** 2);
+  return 0;
+}
+const crackTex = canvasTex(256, 256, g => {
+  const c = 128;
+  const gr = g.createRadialGradient(c, c, 4, c, c, 92); gr.addColorStop(0, 'rgba(26,17,10,.95)'); gr.addColorStop(0.35, 'rgba(48,32,18,.85)'); gr.addColorStop(0.7, 'rgba(70,48,26,.5)'); gr.addColorStop(1, 'rgba(70,48,26,0)');
+  g.fillStyle = gr; g.beginPath(); for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI * 2, rr = 70 + Math.sin(i * 2.7) * 14 + (i % 3) * 6; g.lineTo(c + Math.cos(a) * rr, c + Math.sin(a) * rr); } g.fill();
+  g.strokeStyle = 'rgba(18,11,6,.9)'; g.lineCap = 'round';
+  for (let i = 0; i < 11; i++) {   // jagged cracks running out from the hole
+    let a = i / 11 * Math.PI * 2 + Math.random() * 0.4, x = c + Math.cos(a) * 40, y = c + Math.sin(a) * 40, w = 5;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 6; k++) { a += rand(-0.5, 0.5); x += Math.cos(a) * rand(9, 16); y += Math.sin(a) * rand(9, 16); g.lineWidth = w; g.lineTo(x, y); w *= 0.75; }
+    g.stroke();
+  }
+});
+const crackGeo = new THREE.PlaneGeometry(1, 1); crackGeo.rotateX(-Math.PI / 2);
+const clodGeo = new THREE.DodecahedronGeometry(0.07, 0), clodMat = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 1 });
+// a ring of churned-up dirt with a dark pit in the middle: tall enough to show above lawn grass
+const moundGeo = (() => {
+  const pts = [[0, -0.06], [0.22, -0.04], [0.42, 0.06], [0.56, 0.2], [0.7, 0.17], [0.92, 0.07], [1.15, 0]].map(([x, y]) => new THREE.Vector2(x, y));
+  const g = new THREE.LatheGeometry(pts, 22), pos = g.attributes.position, col = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), r = Math.hypot(x, z), a = Math.atan2(z, x);
+    const n = 1 + 0.16 * Math.sin(a * 5 + 1.3) + 0.1 * Math.sin(a * 11);       // lumpy, not a perfect donut
+    pos.setX(i, x * n); pos.setZ(i, z * n); if (r > 0.3 && r < 1.0) pos.setY(i, pos.getY(i) * (0.75 + 0.5 * Math.abs(Math.sin(a * 3.7))));
+    const k = clamp(r / 0.6, 0, 1); col.push(0.12 + 0.2 * k, 0.08 + 0.13 * k, 0.05 + 0.07 * k);   // pit is nearly black, rim is earthy
+  }
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+})();
+const moundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+const riseHoles = [];
+function riseFX(z) {
+  const t = z.t, f = z.riseFx ||= { crack: null, burst: false, head: false, roar: false };
+  const p = z.root.position, sc = z.T.scale, gy = groundY(p.x, p.z);
+  if (!f.crack) {   // the ground starts to split
+    z.riseSide = Math.random() < 0.5 ? 1 : -1;
+    const m = new THREE.Mesh(crackGeo, new THREE.MeshStandardMaterial({ map: crackTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4 }));
+    m.position.set(p.x, gy + 0.02, p.z); m.rotation.y = Math.random() * 6; m.scale.setScalar(0.3); m.receiveShadow = true; scene.add(m);
+    const mound = new THREE.Mesh(moundGeo, moundMat); mound.position.set(p.x, gy, p.z); mound.rotation.y = Math.random() * 6; mound.scale.set(0.01, 0.01, 0.01); mound.receiveShadow = mound.castShadow = true; scene.add(mound);
+    f.crack = { m, mound, t: 0, size: 2.3 * sc, ms: 0.8 * sc, gy }; riseHoles.push(f.crack);
+  }
+  { const k = t < 0.35 ? 0.25 * ease(t / 0.35) : 0.25 + 0.75 * (1 - (1 - clamp((t - 0.35) / 0.12, 0, 1)) ** 3);   // swells, then heaves up at the burst
+    f.crack.mound.scale.set(f.crack.ms * (0.6 + 0.4 * k), f.crack.ms * k * (1 + 0.25 * Math.sin(clamp((t - 0.35) / 0.3, 0, 1) * Math.PI)), f.crack.ms * (0.6 + 0.4 * k)); }
+  f.crack.m.scale.setScalar(f.crack.size * (0.3 + 0.7 * ease(t / 0.4)) + (t > 0.35 ? 0.15 * sc : 0));
+  if (t < 0.35 && Math.random() < 0.5) emit(new V3(p.x + rand(-0.4, 0.4), gy + 0.05, p.z + rand(-0.4, 0.4)), 1, 0x5a4026, 1.2, 0.05, 0.5, 6);   // dirt twitching
+  if (!f.burst && t >= 0.35) {   // BURST: the fist punches through
+    f.burst = true;
+    const at = new V3(p.x, gy + 0.1, p.z);
+    emit(at, 40, 0x5a4026, 5.5, 0.08, 1.3, 9, 1.6); emit(at, 16, 0x8a6a45, 3, 0.12, 1.6, 4, 1.2);
+    for (let i = 0; i < 7; i++) {
+      const c = new THREE.Mesh(clodGeo, clodMat); c.position.copy(at).add(new V3(rand(-0.3, 0.3), 0.1, rand(-0.3, 0.3))); c.scale.setScalar(rand(0.7, 1.8) * sc); c.castShadow = true; scene.add(c);
+      debris.push({ m: c, v: new V3(rand(-2.5, 2.5), rand(4, 7), rand(-2.5, 2.5)), spin: new V3(rand(-9, 9), rand(-9, 9), rand(-9, 9)), t: 10.5 });   // short-lived
+    }
+    const v = distVol(p, 32); sfx('thud', v); sfx('rise', v * 0.6);
+    if (p.distanceTo(P.pos) < 10) P.shake = Math.max(P.shake, 0.25 * (1 - p.distanceTo(P.pos) / 10));
+  }
+  if (t > 0.8 && t < 1.3 && Math.random() < 0.35) emit(new V3(p.x + rand(-0.5, 0.5), gy + 0.1, p.z + rand(-0.5, 0.5)), 2, 0x5a4026, 2.4, 0.06, 0.7, 8);   // clawing
+  if (!f.head && t >= 0.95) { f.head = true; emit(new V3(p.x, gy + 0.25, p.z), 18, 0x5a4026, 2.6, 0.07, 1.0, 8, 1.3); }      // head breaks the surface
+  if (!f.roar && t >= 1.66) {   // out: shakes the dirt off and roars
+    f.roar = true; sfx('groan', distVol(p, 30) * 0.9);
+    emit(new V3(p.x, gy + 1.1 * sc, p.z), 22, 0x7a5a38, 1.8, 0.06, 1.1, 5, 0.6);
+  }
+}
+function updateRiseHoles(dt) {   // the dug-up hole lingers, then fades away
+  for (let i = riseHoles.length - 1; i >= 0; i--) {
+    const h = riseHoles[i]; h.t += dt;
+    if (h.t > 10) { const k = Math.max(0, 1 - (h.t - 10) / 6); h.m.material.opacity = k; h.mound.position.y = h.gy - (1 - k) * 0.3 * h.ms; }   // fades and sinks back into the ground
+    if (h.t > 16) { scene.remove(h.m); scene.remove(h.mound); h.m.material.dispose(); riseHoles.splice(i, 1); }
+  }
 }
 function removeZombie(z) {
   scene.remove(z.root);
@@ -1937,11 +2243,26 @@ function animZombie(z, dt) {
     arms.uaL[0] += sw; arms.uaR[0] -= sw;
   }
   if (st === 'rise') {
-    // clawing up out of the ground: crouched, reaching for the sky
-    const k = ease(z.t / 1.3);
-    lean = lerp(0.9, lean, k); thL = lerp(-1.0, thL, k); thR = lerp(-0.8, thR, k); shL = lerp(1.7, shL, k); shR = lerp(1.5, shR, k);
-    headX = lerp(-0.5, headX, k);
-    arms = lerpSet({ uaL: [-1.3, -0.6, 0], faL: [0, -0.4, 0], uaR: [-1.1, 0.6, 0], faR: [0, 0.4, 0] }, arms, k);
+    riseFX(z);
+    // bursting out of the ground: a fist punches up, both hands claw at the dirt, it hauls itself out and roars
+    const t = z.t, sd = z.riseSide || 1;
+    const punch = { uaL: [0.1, 0, -1.2], faL: [0, -0.3, 0], uaR: [0, 0.35, -1.45 + 0.08 * Math.sin(t * 45)], faR: [0, 0.12, 0] };
+    const cl = Math.sin(t * 14);   // hands take turns digging in
+    const claw = { uaL: [0, -1.25 - 0.25 * cl, -0.25 + 0.2 * cl], faL: [0, -0.7 - 0.3 * Math.max(0, cl), 0], uaR: [0, 1.25 - 0.25 * cl, 0.25 + 0.2 * cl], faR: [0, 0.7 + 0.3 * Math.max(0, -cl), 0] };
+    const push = { uaL: [0, -0.5, -0.95], faL: [0, -0.2, 0], uaR: [0, 0.5, 0.95], faR: [0, 0.2, 0] };
+    const roar = { uaL: [0, -0.5, 0.25], faL: [0, -0.9, 0], uaR: [0, 0.5, -0.25], faR: [0, 0.9, 0] };
+    const sw = (a, b, t0, t1) => lerpSet(a, b, ease((t - t0) / (t1 - t0)));
+    if (sd < 0) { punch.uaL = [0, -0.35, 1.45 - 0.08 * Math.sin(t * 45)]; punch.faL = [0, -0.12, 0]; punch.uaR = [0.1, 0, 1.2]; punch.faR = [0, 0.3, 0]; }
+    if (t < 0.8) arms = punch;
+    else if (t < 1.3) arms = sw(punch, claw, 0.8, 0.95);
+    else if (t < 1.65) arms = sw(claw, push, 1.3, 1.42);
+    else arms = lerpSet(sw(push, roar, 1.65, 1.75), arms, ease((t - 1.78) / 0.12));
+    const out = ease((t - 1.3) / 0.35), stand = ease((t - 1.6) / 0.25);
+    lean = t < 1.3 ? 0.55 + 0.25 * Math.sin(t * 9) * (t > 0.8 ? 1 : 0) : lerp(0.85, lean, stand) - 0.35 * Math.sin(Math.PI * clamp((t - 1.62) / 0.28, 0, 1));
+    thL = lerp(-1.25, thL, stand); shL = lerp(1.7, shL, stand);                    // one knee comes up out of the hole
+    thR = lerp(-0.35 - 0.5 * out, thR, stand); shR = lerp(0.6 + 0.6 * out, shR, stand);
+    headX = t < 1.62 ? 0.25 - 0.4 * ease((t - 0.85) / 0.2) : lerp(-0.8, headX, ease((t - 1.75) / 0.15));   // head snaps back to roar
+    headZ += t < 1.3 ? 0.2 * Math.sin(t * 7) : 0;
   } else if (st === 'attack') {
     // anticipation -> lunge swipe -> recover
     const t = z.attackT;
@@ -2015,7 +2336,7 @@ function animZombie(z, dt) {
   poseV(r, 'upper_armR', arms.uaR); poseV(r, 'forearmR', arms.faR);
   pose(r, 'handL', 0, 0, -0.3); pose(r, 'handR', 0, 0, 0.3);
   if (r.torso) r.torso.ty = r.torso.p0.y + torsoY;
-  blendRig(r, dt, st === 'attack' || st === 'down' || st === 'dead' || z.stumble > 0 ? 22 : 12);
+  blendRig(r, dt, st === 'attack' || st === 'down' || st === 'dead' || st === 'rise' || z.stumble > 0 ? 22 : 12);
   // ---- jolt layer: the struck part snaps back (soft-clipped so big hits whip without breaking the body) ----
   const J = {}; for (const k of JOLTS) J[k] = 1.15 * Math.tanh(z.J[k] / 1.15);
   addRot(r, 'spine', J.chestP * 0.45 + J.belly * 0.55, J.chestY * 0.5, J.roll * 0.5);
@@ -2055,10 +2376,8 @@ function updateZombie(z, dt) {
   if (z.state === 'dead') { updateDeath(z, dt); return; }
   const gy = groundY(p.x, p.z);
   if (z.state === 'rise') {
-    const k = Math.min(1, z.t / 1.3);
-    p.y = gy - (1 - k) * 1.9 * T.scale;
-    if (Math.random() < dt * 12) emit(new V3(p.x, 0.05, p.z), 2, 0x5a4026, 2, 0.06, 0.8, 6);
-    if (k >= 1) { z.state = 'walk'; z.t = 0; }
+    p.y = gy + riseY(z.t, 1.9 * T.scale);
+    if (z.t >= RISE_T) { z.state = 'walk'; z.t = 0; }
   } else {
     p.y = lerp(p.y, gy, Math.min(1, dt * 12));
   }
@@ -2449,6 +2768,7 @@ function popHelmet(z, dir) {
   emit(h.position.clone(), 14, 0xffe08a, 4, 0.03, 0.35, 8);
 }
 function updateDebris(dt) {
+  updateRiseHoles(dt);
   for (let i = debris.length - 1; i >= 0; i--) {
     const d = debris[i], p = d.m.position; d.t += dt;
     d.v.y -= 14 * dt; p.addScaledVector(d.v, dt);
@@ -3019,8 +3339,8 @@ $('menubtn').onclick = () => toMenu();
 // ---- drag the case file around the menu (grab it anywhere that isn't a button) ----
 {
   const caseEl = document.querySelector('#menu .case'), wrap = caseEl.querySelector('.wrap');
-  let off = { x: 0, y: 0 }, drag = null;
-  try { const saved = JSON.parse(localStorage.getItem('streetSiegeCasePos')); if (saved && isFinite(saved.x) && isFinite(saved.y)) off = saved; } catch (e) {}
+  let off = { x: 0, y: 0 }, drag = null, baseTilt = 0;
+  localStorage.removeItem('streetSiegeCasePos');   // old saved spot: the hand picks a new one every time now
   let shown = { x: 0, y: 0 };   // the offset currently on screen (rects are measured against this, not the new one)
   const apply = () => { caseEl.style.translate = off.x + 'px ' + off.y + 'px'; shown = { x: off.x, y: off.y }; };
   const keepOnScreen = () => {   // always leave a good chunk of the file on screen to grab
@@ -3031,6 +3351,22 @@ $('menubtn').onclick = () => toMenu();
     if (bx + off.x + tabFromLeft > innerWidth - 4) off.x = innerWidth - 4 - bx - tabFromLeft;
   };
   apply();
+  // every time the menu opens, the hand sets the file down somewhere new, a little crooked
+  const placeRandom = () => {
+    caseEl.style.animation = 'none'; off = { x: 0, y: 0 }; apply();          // measure the resting spot without the slide-in
+    const r = wrap.getBoundingClientRect(), t = $('dossiertab').getBoundingClientRect();
+    const roomL = Math.max(0, r.left - 10), roomR = Math.max(0, innerWidth - 10 - t.right), roomT = Math.max(0, r.top - 10), roomB = Math.max(0, innerHeight - 10 - r.bottom);
+    const heroEdge = Math.max(0, innerWidth * 0.56 - t.right);   // never over the hero lying on the sandbags (right side of the screen)
+    off.x = rand(-Math.min(roomL, innerWidth * 0.14), Math.min(roomR, heroEdge, innerWidth * 0.12));
+    off.y = rand(-Math.min(roomT, innerHeight * 0.08), Math.min(roomB, innerHeight * 0.08));
+    baseTilt = rand(-3.5, 3.5); caseEl.style.rotate = baseTilt.toFixed(2) + 'deg';
+    caseEl.classList.remove('homing'); apply();
+    void caseEl.offsetWidth; caseEl.style.animation = '';                    // and slide in (with the hand) to the new spot
+  };
+  const menuEl = $('menu');
+  new MutationObserver(() => { if (!menuEl.classList.contains('hidden') && !menuEl._wasShown) placeRandom(); menuEl._wasShown = !menuEl.classList.contains('hidden'); })
+    .observe(menuEl, { attributes: true, attributeFilter: ['class'] });
+  if (!menuEl.classList.contains('hidden')) { menuEl._wasShown = true; placeRandom(); }
   caseEl.addEventListener('pointerdown', e => {
     if (e.button !== 0 || e.pointerType === 'touch' || e.target.closest('button, a, input, select, #dossier, .polaroid')) return;
     drag = { sx: e.clientX, sy: e.clientY, ox: off.x, oy: off.y, lx: e.clientX, tilt: 0 };
@@ -3040,20 +3376,19 @@ $('menubtn').onclick = () => toMenu();
     if (!drag) return;
     off.x = drag.ox + e.clientX - drag.sx; off.y = drag.oy + e.clientY - drag.sy; keepOnScreen(); apply();
     drag.tilt = lerp(drag.tilt, clamp((e.clientX - drag.lx) * 0.35, -5, 5), 0.3); drag.lx = e.clientX;   // swings a little as you move it
-    caseEl.style.rotate = drag.tilt.toFixed(2) + 'deg';
+    caseEl.style.rotate = (baseTilt + drag.tilt).toFixed(2) + 'deg';
   });
   const drop = () => {
     if (!drag) return;
-    drag = null; caseEl.classList.remove('dragging'); caseEl.style.rotate = '';
+    drag = null; caseEl.classList.remove('dragging'); caseEl.style.rotate = baseTilt.toFixed(2) + 'deg';
     sfx('step', 0.25);
-    localStorage.setItem('streetSiegeCasePos', JSON.stringify(off));
   };
   caseEl.addEventListener('pointerup', drop); caseEl.addEventListener('pointercancel', drop); caseEl.addEventListener('lostpointercapture', drop);
-  // double-click the file to slide it back where it started
-  caseEl.addEventListener('dblclick', e => { if (e.target.closest('button, a, input, select, #dossier')) return; off = { x: 0, y: 0 }; caseEl.classList.add('homing'); apply(); localStorage.removeItem('streetSiegeCasePos'); });
+  // double-click the file to slide it back to the middle, straight
+  caseEl.addEventListener('dblclick', e => { if (e.target.closest('button, a, input, select, #dossier')) return; off = { x: 0, y: 0 }; baseTilt = 0; caseEl.style.rotate = ''; caseEl.classList.add('homing'); apply(); });
   addEventListener('resize', () => { if (!$('menu').classList.contains('hidden')) { keepOnScreen(); apply(); } });
   // opening the subject files near the right edge: once the sheet is out, ease the file left so its tab stays reachable
-  new MutationObserver(() => setTimeout(() => { if (drag) return; const before = off.x; keepOnScreen(); if (off.x !== before) { caseEl.classList.add('homing'); apply(); localStorage.setItem('streetSiegeCasePos', JSON.stringify(off)); } }, 600))
+  new MutationObserver(() => setTimeout(() => { if (drag) return; const before = off.x; keepOnScreen(); if (off.x !== before) { caseEl.classList.add('homing'); apply(); } }, 600))
     .observe($('dossier'), { attributes: true, attributeFilter: ['class'] });
   window.__caseDrag = { get off() { return off; } };
 }
@@ -3132,10 +3467,7 @@ function fire() {
       hitZombie(bz, w.dmg * falloff * (bh ? w.head : 1) * P.dmgMul, bh, hp, d);
       if (wt < 140 && wt - bt < 3.5) { const wp = o.clone().addScaledVector(d, wt); addSplat(wp, surfaceNormal(wp), rand(0.35, 0.75), d, 1.5); }
       anyHit = true; anyHead = anyHead || bh;
-    } else if (wt < 140) {
-      emit(hp, 4, 0xffe08a, 3, 0.03, 0.25, 6);
-      emit(hp, 3, 0x8a8478, 1.5, 0.06, 0.6, 3);
-    }
+    } else if (wt < 140) surfaceImpact(hp, d);
   }
   if (anyHit) { hitmT = 0.12; $('hitm').classList.toggle('head', anyHead); restartAnim($('hitm'), 'punch'); }
   P.pitch = clamp(P.pitch + w.kick * rand(0.7, 1), -1.1, 1.05);
@@ -4056,6 +4388,7 @@ function loop(now) {
   }
   grass.uTime.value = now * 0.001;
   if (HIDEOUT.light) HIDEOUT.light.intensity = 4.2 + Math.sin(now * 0.013) * 0.35 + Math.random() * 0.45;
+  updateDoom(now);
   adaptRes(rawDt);
   renderFrame();
   requestAnimationFrame(loop);
@@ -4558,7 +4891,7 @@ requestAnimationFrame(loop);
 
 // ================= test hooks =================
 window.__ss = {
-  setAtmosphere, setQuality,
+  setAtmosphere, setQuality, surfaceImpact, DOOM,
   MENU_POSE,
   MP, mpMessage, halves, isWeak, CULL, cullScene, setView, vmGroups, G, P, zombies, colliders, WEAPONS, camera, scene, composer, bloom, gtao, grade, damageZombie, renderer, sun, grass, QUALITY,
   start: () => { startGame(); fakeLock = true; G.paused = false; $('pause').classList.add('hidden'); },
