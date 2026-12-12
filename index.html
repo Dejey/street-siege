@@ -785,14 +785,19 @@ function updatePerf(fps, avgMs, maxMs) {
   perfEl.innerHTML = `<b>${Math.round(fps)} FPS</b> &nbsp;${avgMs.toFixed(1)} ms (worst ${maxMs.toFixed(0)} ms)<br>render ${Math.round(resScale * 100)}% of ${innerWidth}x${innerHeight} · ${QUALITY.level}<br>draw calls ${i.calls} · ${(i.triangles / 1000).toFixed(0)}k tris<br>zombies ${zombies.filter(z => !z.dead).length} (hidden ${CULL.zombies})`;
 }
 let GRASS_FAR = 58;
+const _hookP = new V3(), _hookQ = new THREE.Quaternion();
 function renderFrame() {
   frameNo++;
+  const hooked = !!window.__camHook;   // test hook: look at the hero from any angle without touching aim
+  if (hooked) { _hookP.copy(camera.position); _hookQ.copy(camera.quaternion); window.__camHook(camera); camera.updateMatrixWorld(); }
+  try {
   renderer.info.reset();
   renderer.shadowMap.needsUpdate = (QUALITY.level !== 'low' && QUALITY.guard < 2) || frameNo % 2 === 0;
   if (frameNo % 2 === 0) cullScene();
   for (const c of grass.chunks) c.visible = grass.on && !c.userData.occ && c.boundingSphere.center.distanceToSquared(camera.position) < GRASS_FAR * GRASS_FAR;
   if (QUALITY.level !== 'low' && QUALITY.guard < 4) { grade.uniforms.uTime.value = performance.now() * 0.001 % 100; composer.render(); }
   else renderer.render(scene, camera);
+  } finally { if (hooked) { camera.position.copy(_hookP); camera.quaternion.copy(_hookQ); camera.updateMatrixWorld(); } }
 }
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -3812,6 +3817,35 @@ function parkourPose(P, r, dt) {
   }
   return 0;
 }
+// ---- holding the gun properly: the right arm reaches for where the gun should be, the left hand already grips the foregrip ----
+// long guns: butt seated in the shoulder pocket, barrel along the aim line, raised to the eye when aiming
+// pistol: two hands out front on the centre line, arms nearly straight, sights just under the eyes
+const GUN_HOLD = {
+  pistol: { fwd: 0.52, up: -0.1, side: 0.02, adsFwd: 0.03, adsUp: 0.06 },
+  shotgun: { fwd: 0.33, up: -0.08, side: -0.07, adsFwd: -0.02, adsUp: 0.07 },
+  rifle: { fwd: 0.29, up: -0.09, side: -0.07, adsFwd: -0.02, adsUp: 0.08 },
+};
+const _gS = new V3(), _gC = new V3(), _gT = new V3(), _gH = new V3(), _gP = new V3(), _gR = new V3(), _gU = new V3(0, 1, 0);
+function heroGunIK(dt) {
+  const w = WEAPONS[P.shown], r = P.rig, hold = GUN_HOLD[P.shown];
+  let reach = 0;
+  if (P.reloadT > 0 && P.reloadMax) { const k = 1 - P.reloadT / P.reloadMax; reach = ease((k - 0.05) / 0.2) * (1 - ease((k - 0.55) / 0.3)); }
+  const busy = w.melee || P.meleeT >= 0 || P.throwT >= 0 || P.dead || P.switchT > 0.05 || P.wallRun || (P.pk && P.pk.type !== 'longjump');
+  const want = !hold || busy ? 0 : (1 - P.lowW) * (1 - reach * 0.5);
+  P.gunIKW = lerp(P.gunIKW || 0, want, 1 - Math.exp(-16 * dt));
+  if (P.gunIKW < 0.01) return;
+  P.model.updateMatrixWorld(true);
+  const d = aimDir(), ads = P.adsW || 0;
+  _gR.crossVectors(d, _gU).normalize();                       // to the right of the aim line
+  if (P.shown === 'pistol') r.neck.bone.getWorldPosition(_gC); else r.upper_armR.bone.getWorldPosition(_gC);
+  _gT.copy(_gC).addScaledVector(d, hold.fwd + hold.adsFwd * ads).addScaledVector(_gU, hold.up + hold.adsUp * ads).addScaledVector(_gR, hold.side);
+  _gT.addScaledVector(d, -P.recoil * 0.08).addScaledVector(_gU, P.recoil * 0.035);   // recoil shoves back into the shoulder and up
+  r.handR.bone.getWorldPosition(_gH); _gT.lerp(_gH, 1 - P.gunIKW);
+  _gP.copy(_gR).multiplyScalar(P.shown === 'pistol' ? 0.25 : 0.75).addScaledVector(_gU, -1).normalize();   // elbow: down, and out for long guns
+  twoBoneIK(r.upper_armR.bone, r.forearmR.bone, r.handR.bone, _gT, _gP, 1);
+  // aiming a long gun: cheek down onto the stock
+  if (ads > 0.05 && P.shown !== 'pistol') { _gH.set(1, 0, 0); r.head.bone.rotateOnAxis(_gH, 0.18 * ads * P.gunIKW); }
+}
 // ================= player update + animation =================
 let camDist = 3.0;
 const _fw = new V3(), _rt = new V3();
@@ -3971,6 +4005,7 @@ function updatePlayer(dt) {
       const piv = 0.85 * m.scale.y; _dcO.set(0, piv, 0).applyEuler(m.rotation); m.position.y += piv - _dcO.y; m.position.x -= _dcO.x; m.position.z -= _dcO.z;
     } else m.rotation.set(0, P.yaw, 0, 'YXZ');
   }
+  heroGunIK(dt);
   m.updateMatrixWorld(true);
   const rh = P.rig.handR.bone;
   rh.getWorldPosition(P.hand); rh.getWorldQuaternion(P.handQ);
