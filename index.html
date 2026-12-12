@@ -571,7 +571,7 @@
       <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</div>
       <div><kbd>SHIFT</kbd> sprint &nbsp;<kbd>SPACE</kbd> jump</div>
       <div><kbd>C</kbd> crouch (while sprinting: slide)</div>
-      <div><kbd>SPACE</kbd> by a wall in the air: wall hop</div>
+      <div><kbd>SPACE</kbd> by a wall in the air: wall hop (chain them to flip) · at low cover: vault</div>
       <div><kbd>T</kbd> first / third person</div>
       <div><kbd>`</kbd> or <kbd>F3</kbd> FPS counter</div>
       <div><kbd>LMB</kbd> shoot &nbsp;<kbd>RMB</kbd> aim</div>
@@ -1461,19 +1461,58 @@ function updateBlood(dt) {
   }
   splatIM.instanceMatrix.needsUpdate = true;
   // pools keep spreading slowly
-  for (const pl of pools) { pl.t += dt; pl.m.scale.setScalar(pl.r * (0.15 + 0.85 * (1 - Math.exp(-pl.t * 0.35)))); }
+  for (const pl of pools) {
+    pl.t += dt; const t = pl.t;
+    if (pl.U) {   // surges with a fading heartbeat, slows as it spreads, then dries from the edges in
+      const beat = 1 + 1.4 * Math.max(0, Math.sin(t * 6.6)) * Math.exp(-t * 0.18);
+      pl.g += dt * 0.33 * (1 - pl.g) * beat; pl.U.uGrow.value = pl.g;
+      pl.U.uDry.value = clamp((t - 9) / 26, 0, 1);
+    } else pl.m.scale.setScalar(pl.r * (0.15 + 0.85 * (1 - Math.exp(-t * 0.35))));
+  }
 }
 // wet, glossy pools under bodies
 const poolTexs = [blobTexture(12), blobTexture(10), blobTexture(14)];
 poolTexs.forEach(t => t.colorSpace = THREE.NoColorSpace);
 const pools = [];
 const poolGeo = new THREE.PlaneGeometry(2, 2); poolGeo.rotateX(-Math.PI / 2);
+// a body bleeding out: the pool surges outward with each weak heartbeat, creeps out in lobes with ragged edges,
+// is nearly black where it's deep and red where it's thin, has a wet rim that catches the light, and dries from the edges in
 function wetPool(x, z, r) {
   if (pools.length > 28) { const o = pools.shift(); scene.remove(o.m); o.m.material.dispose(); }
-  const m = new THREE.Mesh(poolGeo, new THREE.MeshStandardMaterial({ map: pick(poolTexs), color: 0x4a0303, transparent: true, depthWrite: false, roughness: 0.06, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
-  m.position.set(x, groundY(x, z) + 0.016, z); m.rotation.y = Math.random() * 6.28; m.scale.setScalar(0.05); m.receiveShadow = true;
-  envMats.add(m.material); m.material.envMapIntensity = 1.2;
-  scene.add(m); pools.push({ m, t: 0, r });
+  const lawn = Math.abs(z) > 7.45 ? 1 : 0;
+  const U = { uGrow: { value: 0.02 }, uDry: { value: 0 }, uSeed: { value: new THREE.Vector2(Math.random(), Math.random()) }, uSurf: { value: lawn }, uFade: { value: 1 },
+    uLobes: { value: Array.from({ length: 4 }, (_, i) => { const a = Math.random() * 6.28, d = rand(0.25, 0.55); return new THREE.Vector4(Math.cos(a) * d, Math.sin(a) * d, rand(0.2, 0.42), i === 0 ? rand(0.9, 1.1) : rand(0.45, 0.95)); }) } };
+  const mat = new THREE.MeshStandardMaterial({ color: 0x4a0303, transparent: true, depthWrite: false, roughness: 0.1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  mat.defines = { USE_UV: '' };
+  mat.customProgramCacheKey = () => 'bloodpool2';
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U, { uSSNoise: { value: noiseTex } });
+    sh.fragmentShader = 'uniform float uGrow; uniform float uDry; uniform vec2 uSeed; uniform float uSurf; uniform float uFade; uniform vec4 uLobes[4]; uniform sampler2D uSSNoise;\nfloat poolThick; float poolDry;\n' +
+      sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        vec2 q = (vUv - 0.5) * 2.0;
+        float n1 = texture2D(uSSNoise, vUv * 0.8 + uSeed).r, n2 = texture2D(uSSNoise, vUv * 2.6 + uSeed * 1.7).g, n3 = texture2D(uSSNoise, vUv * 7.0 + uSeed * 3.1).b;
+        float f = 1.0 - length(q) / (0.6 * uGrow + 0.02);
+        for (int i = 0; i < 4; i++) {   // lobes creep out at their own pace
+          vec4 L = uLobes[i]; float g = clamp(uGrow * L.w * 1.35 - 0.12, 0.0, 1.0);
+          f = max(f, 1.0 - length(q - L.xy * g) / (L.z * g + 0.001));
+        }
+        f += (n1 - 0.5) * 0.32 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.05 * uSurf;   // ragged edge (rougher on dirt)
+        if (f <= 0.0) discard;
+        poolThick = smoothstep(0.0, 0.55, f);
+        float rim = 1.0 - smoothstep(0.0, 0.035, abs(f - 0.045));
+        vec3 wet = mix(vec3(0.11, 0.004, 0.003), vec3(0.012, 0.0, 0.0), poolThick) + vec3(0.06, 0.002, 0.0) * rim;   // linear colours: thin edge deep red, middle nearly black
+        poolDry = clamp(uDry * 1.7 - poolThick * 0.95, 0.0, 1.0) + uDry * 0.25 * (1.0 - n2);
+        poolDry = clamp(poolDry, 0.0, 1.0);
+        diffuseColor.rgb = mix(wet, vec3(0.03, 0.008, 0.005), poolDry);
+        diffuseColor.a = smoothstep(0.0, 0.05, f) * mix(0.72, 1.0, poolThick) * mix(1.0, 0.7 + 0.3 * n3, uSurf) * uFade;
+      }`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = clamp(mix(0.16, 0.65, poolDry) + (1.0 - poolThick) * 0.1 + uSurf * 0.22, 0.12, 1.0);`);
+  };
+  const m = new THREE.Mesh(poolGeo, mat);
+  m.position.set(x, groundY(x, z) + 0.016, z); m.rotation.y = Math.random() * 6.28; m.scale.setScalar(r); m.receiveShadow = true;
+  envMats.add(mat); mat.userData.envMul = 0.32;
+  scene.add(m); pools.push({ m, t: 0, r, U, g: 0.02 });
 }
 // blood on the screen when something gets you
 function screenSplat(n, strength = 1) {
@@ -1519,7 +1558,7 @@ function findWall(p, reach) {
 // what the player stands on: the ground, or the roof of a car
 function playerGround(x, z, feetY) {
   let gy = groundY(x, z);
-  for (const c of colliders) if (c.y1 < 2.4 && feetY >= c.y1 - 0.35 && x > c.x0 - 0.1 && x < c.x1 + 0.1 && z > c.z0 - 0.1 && z < c.z1 + 0.1) gy = Math.max(gy, c.y1);
+  for (const c of colliders) if (c.y1 < 2.7 && feetY >= c.y1 - 0.35 && x > c.x0 - 0.1 && x < c.x1 + 0.1 && z > c.z0 - 0.1 && z < c.z1 + 0.1) gy = Math.max(gy, c.y1);
   return gy;
 }
 const insideAny = (x, z, pad) => colliders.some(c => x > c.x0 - pad && x < c.x1 + pad && z > c.z0 - pad && z < c.z1 + pad);
@@ -2098,6 +2137,7 @@ const ZTYPES = {
   spitter: { hp: 90, speed: [1.2, 1.5], scale: 1.0, dmg: 8, reach: 1.2, pts: 120, run: false, ranged: { max: 16, cd: [2.6, 4.2] }, color: '#9cff3a' },
   bloater: { hp: 200, speed: [0.9, 1.15], scale: 1.22, wide: 1.4, dmg: 0, reach: 1.6, pts: 150, run: false, explode: true, color: '#ffd23a' },
   armored: { hp: 170, speed: [1.2, 1.6], scale: 1.05, dmg: 18, reach: 1.3, pts: 140, run: false, armor: true, color: '#6aa8ff' },
+  feral: { hp: 55, speed: [6.4, 7.3], scale: 0.9, dmg: 12, reach: 1.25, pts: 110, run: true, feral: true, color: '#e8e2c8' },
 };
 const LOOKS = {
   skin: [0x7d9a6a, 0x8aa07a, 0x96a088, 0x6f8a6a, 0x9a9a84],
@@ -2315,6 +2355,22 @@ function animZombie(z, dt) {
     if (getUp > 0) arms = lerpSet(arms, { uaL: [0.9, -0.5, -0.8], faL: [0, -0.6, 0], uaR: [0.9, 0.5, 0.8], faR: [0, 0.6, 0] }, getUp);
     roll = 0;
   }
+  if (T.feral && (st === 'walk' || st === 'attack')) {   // galloping on all fours: back legs drive together, then the hands land
+    const g = s, sg = Math.sin(g), cg = Math.cos(g), m2 = mv;
+    lean = lerp(lean, 1.42, m2) + 0.12 * sg * m2; torsoY = lerp(torsoY, -0.36 + 0.07 * Math.abs(cg), m2);
+    thL = lerp(thL, -0.75 + 0.75 * sg, m2); thR = lerp(thR, -0.65 + 0.75 * Math.sin(g - 0.35), m2);
+    shL = lerp(shL, 1.05 + 0.6 * Math.max(0, cg), m2); shR = lerp(shR, 1.05 + 0.6 * Math.max(0, Math.cos(g - 0.35)), m2);
+    headX = lerp(headX, -1.05, m2); headZ *= 0.4;
+    const fa = Math.sin(g + Math.PI);   // front limbs opposite the back
+    arms = lerpSet(arms, { uaL: [0, -1.25 - 0.55 * fa, -0.15], faL: [0, -0.35 - 0.3 * Math.max(0, fa), 0], uaR: [0, 1.25 + 0.55 * Math.sin(g + Math.PI + 0.3), 0.15], faR: [0, 0.35 + 0.3 * Math.max(0, fa), 0] }, m2);
+    roll = 0.06 * sg * m2;
+  }
+  if (st === 'pounce') {   // airborne: stretched out, claws first, legs trailing
+    const k = clamp(z.pT / 0.5, 0, 1);
+    lean = 0.75 - 0.3 * k; torsoY = -0.1; headX = -0.6;
+    thL = 0.35; thR = 0.55; shL = 0.5; shR = 0.3;
+    arms = { uaL: [0, -1.55, 0.45 - 0.3 * k], faL: [0, -0.15, 0], uaR: [0, 1.55, -0.45 + 0.3 * k], faR: [0, 0.15, 0] };
+  }
   if (T.crawl && st !== 'dead' && st !== 'rise' && st !== 'down') {   // dragging itself along on its arms
     const f = s;
     thL = 0.12 + 0.12 * Math.sin(f); thR = 0.12 - 0.12 * Math.sin(f); shL = 0.05 + 0.12 * Math.max(0, Math.cos(f)); shR = 0.05 + 0.12 * Math.max(0, -Math.cos(f)); ftL = ftR = 0.6;   // legs dragging flat
@@ -2358,7 +2414,7 @@ function animZombie(z, dt) {
   poseV(r, 'upper_armR', arms.uaR); poseV(r, 'forearmR', arms.faR);
   pose(r, 'handL', 0, 0, -0.3); pose(r, 'handR', 0, 0, 0.3);
   if (r.torso) r.torso.ty = r.torso.p0.y + torsoY;
-  blendRig(r, dt, st === 'attack' || st === 'down' || st === 'dead' || st === 'rise' || z.stumble > 0 ? 22 : 12);
+  blendRig(r, dt, st === 'attack' || st === 'down' || st === 'dead' || st === 'rise' || st === 'pounce' || T.feral || z.stumble > 0 ? 22 : 12);
   // ---- jolt layer: the struck part snaps back (soft-clipped so big hits whip without breaking the body) ----
   const J = {}; for (const k of JOLTS) J[k] = 1.15 * Math.tanh(z.J[k] / 1.15);
   addRot(r, 'spine', J.chestP * 0.45 + J.belly * 0.55, J.chestY * 0.5, J.roll * 0.5);
@@ -2450,7 +2506,22 @@ function updateZombie(z, dt) {
     if (dist > T.reach * 0.8 && !z.holding && !z.fuse) p.addScaledVector(dir, sp * dt);
     z.yaw = angLerp(z.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 6));
     z.phase += dt * gaitRate(z, sp);   // stride matched to speed: no foot sliding
+    if (T.feral && dist > 2.2 && dist < 5.6 && z.cd <= 0 && z.stumble <= 0 && Math.abs(p.y - gy) < 0.3 && pathClear(p.x, p.z, ZT.pos.x, ZT.pos.z, 0.2)) {
+      // feral: shriek and leap at the target, aiming where it's going
+      const lead = ZT.pos.clone().addScaledVector(ZT.vel || _v0, 0.25), d = new V3(lead.x - p.x, 0, lead.z - p.z), dl = Math.max(0.1, d.length());
+      z.state = 'pounce'; z.pT = 0; z.hitDone = false; z.pVel = d.multiplyScalar(Math.min(11, (dl - 0.6) / 0.5) / dl); z.yaw = Math.atan2(z.pVel.x, z.pVel.z);
+      sfx('groan', distVol(p, 30)); sfx('swing', distVol(p, 20) * 0.6);
+    }
     if (dist < T.reach && z.cd <= 0 && Math.abs(p.y - gy) < 0.3 && !T.explode && z.state === 'walk') { z.state = 'attack'; z.attackT = 0; z.hitDone = false; }
+  } else if (z.state === 'pounce') {
+    z.pT += dt; const t = z.pT;
+    p.x += z.pVel.x * dt; p.z += z.pVel.z * dt;
+    p.y = Math.max(gy, gy + 4.4 * t - 7.5 * t * t);
+    if (!z.hitDone && t > 0.18) {
+      const d3 = Math.hypot(ZT.pos.x - p.x, ZT.pos.z - p.z);
+      if (d3 < 1.15 && Math.abs(ZT.pos.y - p.y) < 1.6) { z.hitDone = true; hurtTarget(ZT, T.dmg * 1.6 * (1 + 0.05 * (G.wave - 1)), p); z.pVel.multiplyScalar(0.2); }
+    }
+    if (t > 0.3 && p.y <= gy + 0.01) { z.state = 'walk'; z.cd = z.hitDone ? 0.9 : 1.7; if (!z.hitDone) z.stumble = 0.25; emit(new V3(p.x, gy + 0.05, p.z), 6, 0x8a8478, 1.5, 0.05, 0.5, 4); }
   } else if (z.state === 'attack') {
     z.attackT += dt;
     if (z.attackT > 0.3 && z.attackT < 0.45 && dist > 0.75) p.addScaledVector(toP.clone().normalize(), dt * 2.4);   // lunge
@@ -2595,7 +2666,41 @@ function startDeath(z, head, melee, dir, boom) {
   if (type === 'drop') z.fallDir = Math.random() < 0.5 ? 1 : -1;
   D.limb = [rand(-0.5, 0.5), rand(-0.5, 0.5), rand(-0.4, 0.4), rand(-0.4, 0.4)];   // every body lands a little differently
   if (type === 'stagger') D.vel.copy(d).multiplyScalar(1.7);
+  if (type === 'kneel' || type === 'spin') z.fallDir = -1;
   z.kb.set(0, 0, 0);
+  chooseFallRoom(z);
+}
+// ---- deaths respect the world: bodies land where there is room, rest against walls, cars and curbs, and slump down them ----
+const _dcQ = new THREE.Quaternion(), _dcE = new THREE.Euler(0, 0, 0, 'YXZ'), _dcP = new V3(), _dcO = new V3();
+const BODY_PTS = [0.75, 1.25, 1.65];   // chest, shoulders, head (fraction of height, times scale)
+function bodyBlocked(z, rx, rz, yaw = z.yaw, at = z.root.position) {
+  const s = z.T.scale, pad = 0.14 * s;
+  _dcE.set(rx, yaw, rz); _dcQ.setFromEuler(_dcE);
+  for (const r of BODY_PTS) {
+    _dcO.set(0, r * s, 0).applyQuaternion(_dcQ); _dcP.copy(at).add(_dcO);
+    if (_dcP.y < groundY(_dcP.x, _dcP.z) - 0.04) return true;                       // would sink into a curb or step
+    for (const c of colliders) if (_dcP.x > c.x0 - pad && _dcP.x < c.x1 + pad && _dcP.z > c.z0 - pad && _dcP.z < c.z1 + pad && _dcP.y < c.y1 + 0.05) return true;   // into a wall, car, fence...
+  }
+  return false;
+}
+// how far (0..1) the fall can go before the body meets something
+function bodyRoom(z, rx, rz) {
+  if (!bodyBlocked(z, rx, rz)) return 1;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (bodyBlocked(z, rx * m, rz * m)) hi = m; else lo = m; }
+  return lo;
+}
+const ROLL_TYPES = new Set(['crumple', 'twist']);
+function chooseFallRoom(z) {
+  const D = z.death; if (!D || D.type === 'blown' || D.type === 'limp') return;
+  const full = Math.PI / 2, roll = ROLL_TYPES.has(D.type), forced = D.type === 'kneel' || D.type === 'spin' || D.type === 'slide' || z.T.crawl;
+  const test = (fd, sd, yaw) => roll ? !bodyBlocked(z, 0, full * 0.95 * sd, yaw) : !bodyBlocked(z, -full * fd, 0, yaw);
+  if (test(z.fallDir, D.side, z.yaw)) return;
+  if (!forced) { if (roll && test(z.fallDir, -D.side, z.yaw)) { D.side = -D.side; return; } if (!roll && test(-z.fallDir, D.side, z.yaw)) { z.fallDir = -z.fallDir; return; } }
+  for (const dy of [0.6, -0.6, 1.2, -1.2, 1.9, -1.9, Math.PI]) {   // turn toward open ground
+    if (test(z.fallDir, D.side, z.yaw + dy)) { z.yaw += dy; z.root.rotation.y = z.yaw; return; }
+  }
+  // nowhere to go: it will slump where it stands
 }
 function deathImpact(z, k) {
   const D = z.death, s = z.T.scale;
@@ -2645,13 +2750,13 @@ function updateDeath(z, dt) {
       p.y = lerp(p.y, gy, Math.min(1, dt * 10));
       break;
     case 'kneel':
-      z.fallDir = -1; pitch = t < 0.6 ? 0 : easeIn((t - 0.6) / 0.42) * Math.PI / 2;
+      pitch = t < 0.6 ? 0 : easeIn((t - 0.6) / 0.42) * Math.PI / 2;
       break;
     case 'crumple':
       roll = t < 0.38 ? 0 : easeIn((t - 0.38) / 0.45) * Math.PI / 2 * 0.95;
       break;
     case 'spin':
-      z.yaw += D.spin * dt; D.spin *= Math.exp(-3.5 * dt); z.fallDir = -1;
+      z.yaw += D.spin * dt; D.spin *= Math.exp(-3.5 * dt);
       pitch = t < 0.55 ? 0.15 * ease(t / 0.55) : 0.15 + (Math.PI / 2 - 0.15) * easeIn((t - 0.55) / 0.4);
       break;
     case 'limp':
@@ -2674,8 +2779,20 @@ function updateDeath(z, dt) {
       break;
   }
   pitch = clamp(pitch, 0, Math.PI / 2);
-  // hits the ground: thud, blood, a little bounce
-  if (!D.fell && (pitch >= Math.PI / 2 * 0.97 || roll >= Math.PI / 2 * 0.92)) { D.fell = true; D.fellT = t; if (D.type !== 'blown') deathImpact(z, 0.9); }
+  // the world gets a say: stop where the body meets a wall, car or curb (checks stop once it has settled)
+  const rawDone = pitch >= Math.PI / 2 * 0.97 || roll >= Math.PI / 2 * 0.92;
+  if (!(D.fell && D.fellT !== undefined && t - D.fellT > 2.5) && (pitch > 0.05 || roll > 0.05)) {
+    D.room = bodyRoom(z, -pitch * z.fallDir, roll * D.side);
+    if (D.room < 1 && rawDone && !(D.slumpT > 1.2)) {   // pinned: feet slide out so it slumps down whatever it's leaning on
+      D.slumpT = (D.slumpT || 0) + dt;
+      _dcE.set(-pitch * z.fallDir, z.yaw, roll * D.side); _dcQ.setFromEuler(_dcE); _dcO.set(0, 1, 0).applyQuaternion(_dcQ).setY(0);
+      if (_dcO.lengthSq() > 1e-4) { _dcO.normalize(); const bx = p.x, bz = p.z; p.addScaledVector(_dcO, -0.55 * dt * (1 - D.slumpT / 1.3)); collideCircle(p, 0.3 * s); if (Math.hypot(p.x - bx, p.z - bz) < 1e-4) D.slumpT = 9; }
+    }
+  } else if (D.room === undefined) D.room = 1;
+  if (D.room < 1) { pitch *= D.room; roll *= D.room; }
+  D.lean = D.room < 0.8;
+  // hits the ground (or comes to rest against something): thud, blood, a little bounce
+  if (!D.fell && rawDone) { D.fell = true; D.fellT = t; if (D.type !== 'blown') deathImpact(z, D.room < 0.8 ? 0.5 : 0.9); }
   if (D.fell) { const u = t - D.fellT, b = Math.sin(u * 18) * 0.09 * Math.exp(-u * 6); if (roll > 0) roll += b; else pitch += b; }
   z.root.rotation.x = -pitch * z.fallDir;
   z.root.rotation.z = roll * D.side;
@@ -2688,6 +2805,15 @@ function updateDeath(z, dt) {
       z.rig.neck.bone.getWorldPosition(_np); z.rig.chest.bone.getWorldPosition(_cp2);
       const nd = _np.clone().sub(_cp2).normalize();
       bloodSpray(_np.clone(), nd, 5, 1.2 + 3.2 * (1 - t / 1.9), 0.45, 0.014);
+    }
+  }
+  // bleeding out: drips run from the wound into the pool for a few seconds after it lands
+  if (D.fell && t - D.fellT < 6) {
+    D.dripT = (D.dripT ?? 0.3) - dt;
+    if (D.dripT <= 0) {
+      D.dripT = rand(0.25, 0.6) * (1 + (t - D.fellT) * 0.25);
+      z.rig.chest.bone.getWorldPosition(_cp2);
+      bloodSpray(_cp2.clone().add(new V3(rand(-0.15, 0.15), 0.05, rand(-0.15, 0.15))), new V3(rand(-0.5, 0.5), 0.3, rand(-0.5, 0.5)).normalize(), 2, rand(0.5, 1.1), 0.5, 0.012);
     }
   }
   // twitching on the ground
@@ -2727,6 +2853,9 @@ function deathPose(z, out) {
   } else if (D.fell && (D.type === 'kneel' || D.type === 'crumple' || D.type === 'drop')) {
     out.thL = -0.6; out.shL = 1.1; out.thR = -0.3; out.shR = 0.8;
   }
+  if (D.fell && D.lean) {   // propped against a wall or car: slumped, legs out, arms limp
+    out.thL = -1.15; out.shL = 0.5; out.thR = -0.9; out.shR = 0.9; out.lean = 0.35; out.headX = 0.35;
+  }
   if (D.fell && D.limb) {   // the final sprawl is a little different every time
     out.arms = lerpSet(out.arms, out.arms, 0);
     out.arms.uaL[1] += D.limb[0]; out.arms.uaR[1] += D.limb[1]; out.thL += D.limb[2]; out.thR += D.limb[3];
@@ -2743,6 +2872,7 @@ const ZINTRO = {
   bloater: 'Bloaters: they burst, keep your distance',
   brute: 'Brutes: big and tough',
   armored: 'Riot zombies: armored, knock the helmet off first',
+  feral: 'Ferals: on all fours and they pounce, keep moving',
 };
 function typeLook(type) {
   const look = { skin: pick(LOOKS.skin), shirt: pick(LOOKS.shirt), pants: pick(LOOKS.pants), eye: 0xff3010 };
@@ -2754,6 +2884,7 @@ function typeLook(type) {
     case 'spitter': Object.assign(look, { skin: 0x9fb24a, shirt: 0x3a4a22, eye: 0xb0ff30 }); break;
     case 'bloater': Object.assign(look, { skin: 0x8f9d6b, eye: 0x90ff40 }); look.shirt = look.skin; break;
     case 'armored': Object.assign(look, { shirt: 0x1c1e22, pants: 0x1a2030 }); break;
+    case 'feral': Object.assign(look, { skin: 0xb9bfae, shirt: 0x26241f, pants: 0x1c1c1c, eye: 0xfff2a0 }); break;
   }
   return look;
 }
@@ -3086,7 +3217,7 @@ function waveConfig(n) {
 function pickType() {
   const n = G.wave, pool = [['walker', 10]];
   if (n >= 2) pool.push(['runner', 3 + Math.min(4, n - 2)], ['crawler', 2 + Math.min(3, (n - 2) * 0.5)]);
-  if (n >= 3) pool.push(['spitter', 1.5 + Math.min(2.5, (n - 3) * 0.5)], ['bloater', 1 + Math.min(2, (n - 3) * 0.4)]);
+  if (n >= 3) pool.push(['spitter', 1.5 + Math.min(2.5, (n - 3) * 0.5)], ['bloater', 1 + Math.min(2, (n - 3) * 0.4)], ['feral', 1.2 + Math.min(2.5, (n - 3) * 0.5)]);
   if (n >= 4) pool.push(['brute', 1 + Math.min(2, (n - 4) * 0.4)], ['armored', 1.5 + Math.min(3, (n - 4) * 0.5)]);
   let r = Math.random() * pool.reduce((a, [, w]) => a + w, 0);
   for (const [t, w] of pool) { r -= w; if (r <= 0) return t; }
@@ -3511,6 +3642,100 @@ function meleeHitCheck() {
   if (hit) { sfx('slash'); hitmT = 0.12; restartAnim($('hitm'), 'punch'); $('hitm').classList.remove('head'); }
 }
 
+// ---- parkour: vault over low cover (sandbags, barrels, wrecks, car widths); climb onto things too deep to clear ----
+function tryVault(mz) {
+  if (mz <= 0) return false;
+  const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), hs = Math.hypot(P.vel.x, P.vel.z);
+  for (const c of colliders) {
+    const top = c.y1 - P.pos.y; if (top < 0.45 || top > 1.35) continue;
+    const ax = P.pos.x + fx * 0.75, az = P.pos.z + fz * 0.75;
+    if (!(ax > c.x0 && ax < c.x1 && az > c.z0 && az < c.z1)) continue;
+    let d = 0.75; while (d < 3.4) { const x = P.pos.x + fx * d, z = P.pos.z + fz * d; if (!(x > c.x0 - 0.05 && x < c.x1 + 0.05 && z > c.z0 - 0.05 && z < c.z1 + 0.05)) break; d += 0.1; }
+    if (d <= 2.7) {   // thin enough: over it
+      const lx = P.pos.x + fx * (d + 0.55), lz = P.pos.z + fz * (d + 0.55);
+      if (insideAny(lx, lz, 0.3)) continue;
+      const dur = clamp(0.32 + d * 0.08, 0.36, 0.56), sp = Math.max(hs, 4.2);
+      P.vaultA = P.pos.clone(); P.vaultB = new V3(lx, playerGround(lx, lz, 0), lz); P.vaultDur = P.vaultT = dur; P.vaultH = top;
+      P.vaultV = new V3(fx * sp, 0, fz * sp); P.onGround = false; P.slideT = 0;
+      P.pk = { type: 'vault', t: 0, dur, side: Math.random() < 0.5 ? -1 : 1 };
+      sfx('step', 0.8); sfx('swing', 0.3); emit(new V3(P.pos.x + fx * 0.8, c.y1, P.pos.z + fz * 0.8), 6, 0x9a948a, 1.2, 0.04, 0.4, 3);
+      return true;
+    }
+    // too deep (a car lengthways): climb on top instead
+    const h = top; P.mantleDur = 0.22 + 0.18 * h; P.mantleT = P.mantleDur; P.mantleY0 = P.pos.y; P.mantleY1 = c.y1;
+    P.mantleX = clamp(P.pos.x + fx * 0.9, c.x0 + 0.2, c.x1 - 0.2); P.mantleZ = clamp(P.pos.z + fz * 0.9, c.z0 + 0.2, c.z1 - 0.2);
+    P.pk = { type: 'mantle', t: 0, dur: P.mantleDur }; P.onGround = false; sfx('step', 0.8);
+    return true;
+  }
+  return false;
+}
+// parkour poses: override the normal walk/run pose while a move plays (third person; first person sees the camera move)
+const PK_FLIP = new THREE.Quaternion();
+function parkourPose(P, r, dt) {
+  const pk = P.pk, wr = P.wallRun;
+  if (!pk && !wr) { P.pkRot = 0; P.pkRoll = 0; return 0; }
+  const A = (k, a) => poseV(r, k, a);
+  if (!pk && wr) {   // wall run: legs sprint along the wall, body leans off it, the near hand brushes the wall
+    const s = P.phase * 1.4, sn = Math.sin(s), side = wr;
+    A('thighL', [-0.9 * sn - 0.4, 0, 0]); A('thighR', [0.9 * sn - 0.4, 0, 0]);
+    A('shinL', [0.4 + 1.1 * Math.max(0, Math.cos(s)), 0, 0]); A('shinR', [0.4 + 1.1 * Math.max(0, -Math.cos(s)), 0, 0]);
+    A('spine', [0.25, 0, 0.32 * side]); A('chest', [0.1, 0, 0.12 * side]);
+    if (side > 0) { A('upper_armL', [0, -0.4, 0.9]); A('forearmL', [0, -0.3, 0]); A('upper_armR', [0, 0.9 * sn + 0.4, 1.1]); A('forearmR', [0, 1.2, 0]); }
+    else { A('upper_armR', [0, 0.4, -0.9]); A('forearmR', [0, 0.3, 0]); A('upper_armL', [0, -0.9 * sn - 0.4, -1.1]); A('forearmL', [0, -1.2, 0]); }
+    P.pkRot = 0; P.pkRoll = 0.38 * side; return 26;
+  }
+  const k = clamp(pk.t / pk.dur, 0, 1);
+  P.pkRot = 0; P.pkRoll = 0;
+  switch (pk.type) {
+    case 'wallhop': case 'wallflip': {   // coiled against the wall, then an explosive push: one leg drives off, arms fling up
+      const coil = 1 - ease(k / 0.25), ext = ease((k - 0.12) / 0.3), sd = pk.side;
+      A('thighL', [lerp(-1.3, sd > 0 ? 0.45 : -0.9, ext), 0, 0]); A('shinL', [lerp(1.9, sd > 0 ? 0.1 : 1.3, ext), 0, 0]);
+      A('thighR', [lerp(-1.1, sd < 0 ? 0.45 : -0.9, ext), 0, 0]); A('shinR', [lerp(1.7, sd < 0 ? 0.1 : 1.3, ext), 0, 0]);
+      A('spine', [lerp(0.5, -0.35, ext), 0, 0.15 * sd * coil]); A('chest', [lerp(0.2, -0.2, ext), 0, 0]); A('head', [lerp(0.3, -0.3, ext), 0, 0]);
+      A('upper_armL', [0, lerp(-0.6, -0.2, ext), lerp(-0.4, 1.35, ext)]); A('forearmL', [0, lerp(-1.2, -0.3, ext), 0]);
+      A('upper_armR', [0, lerp(0.6, 0.2, ext), lerp(0.4, -1.35, ext)]); A('forearmR', [0, lerp(1.2, 0.3, ext), 0]);
+      if (pk.type === 'wallflip') {   // chained hop: a full flip off the wall
+        const f = ease(clamp((k - 0.1) / 0.8, 0, 1));
+        P.pkRot = (pk.back ? 1 : -1) * f * Math.PI * 2;
+        A('thighL', [-1.5 * Math.sin(Math.PI * f), 0, 0]); A('thighR', [-1.4 * Math.sin(Math.PI * f), 0, 0]);
+        A('shinL', [2.1 * Math.sin(Math.PI * f), 0, 0]); A('shinR', [2.0 * Math.sin(Math.PI * f), 0, 0]);
+      }
+      return 30;
+    }
+    case 'vault': {   // side vault: plant a hand on top, swing both legs over sideways, land running
+      const sd = pk.side, up = Math.sin(Math.PI * k);
+      A('thighL', [-1.35 * up - 0.1, 0, 0.5 * sd * up]); A('thighR', [-1.2 * up - 0.1, 0, 0.5 * sd * up]);
+      A('shinL', [1.2 * up + 0.1, 0, 0]); A('shinR', [1.4 * up + 0.1, 0, 0]);
+      A('spine', [0.35 * up, 0.25 * sd * up, -0.35 * sd * up]); A('head', [0.1, -0.2 * sd * up, 0]);
+      if (sd > 0) { A('upper_armR', [0, 0.9, 0.9 * up + 0.3]); A('forearmR', [0, 0.2, 0]); A('upper_armL', [0, -0.3, 0.9 * up]); A('forearmL', [0, -0.6, 0]); }
+      else { A('upper_armL', [0, -0.9, -0.9 * up - 0.3]); A('forearmL', [0, -0.2, 0]); A('upper_armR', [0, 0.3, -0.9 * up]); A('forearmR', [0, 0.6, 0]); }
+      P.pkRoll = -0.35 * sd * up; return 30;
+    }
+    case 'mantle': case 'climb': {   // hands slap the top, pull, a knee comes up, step onto it
+      const pull = ease(k / 0.45), push = ease((k - 0.4) / 0.45);
+      A('upper_armL', [0, lerp(-1.2, -0.4, push), lerp(1.3, -1.0, push)]); A('forearmL', [0, lerp(-0.5, -0.1, push), 0]);
+      A('upper_armR', [0, lerp(1.2, 0.4, push), lerp(-1.3, 1.0, push)]); A('forearmR', [0, lerp(0.5, 0.1, push), 0]);
+      A('thighL', [lerp(-0.2, -1.6, push), 0, 0]); A('shinL', [lerp(0.4, 1.9, push), 0, 0]);
+      A('thighR', [lerp(0.1, -0.5, push), 0, 0]); A('shinR', [lerp(0.6, 0.9, push), 0, 0]);
+      A('spine', [lerp(0.15, 0.6, pull) - 0.4 * push, 0, 0]); A('head', [lerp(-0.4, 0.2, pull), 0, 0]);
+      return 28;
+    }
+    case 'roll': {   // tuck and roll forward out of a big drop
+      const tuck = Math.sin(Math.PI * k);
+      A('thighL', [-1.7 * tuck, 0, 0]); A('thighR', [-1.6 * tuck, 0, 0]); A('shinL', [2.2 * tuck, 0, 0]); A('shinR', [2.1 * tuck, 0, 0]);
+      A('spine', [0.9 * tuck, 0, 0]); A('chest', [0.4 * tuck, 0, 0]); A('head', [0.6 * tuck, 0, 0]);
+      A('upper_armL', [0, -1.0 * tuck, -0.6 * tuck]); A('forearmL', [0, -1.5 * tuck, 0]); A('upper_armR', [0, 1.0 * tuck, 0.6 * tuck]); A('forearmR', [0, 1.5 * tuck, 0]);
+      P.pkRot = -ease(k) * Math.PI * 2; return 34;
+    }
+    case 'longjump': {   // slide-jump: legs cycle through the air, arms wide
+      const f = k * 9;
+      A('thighL', [-0.9 + 0.6 * Math.sin(f), 0, 0]); A('thighR', [-0.5 - 0.6 * Math.sin(f), 0, 0]); A('shinL', [1.0, 0, 0]); A('shinR', [0.7, 0, 0]);
+      A('upper_armL', [0, -0.6, 0.7]); A('upper_armR', [0, 0.6, -0.7]); A('spine', [0.2, 0, 0]);
+      return 24;
+    }
+  }
+  return 0;
+}
 // ================= player update + animation =================
 let camDist = 3.0;
 const _fw = new V3(), _rt = new V3();
@@ -3560,17 +3785,34 @@ function updatePlayer(dt) {
   const jumpPress = !!keys.Space && !P.jumpHeld; P.jumpHeld = !!keys.Space;
   const wall = P.onGround ? null : findWall(P.pos, 0.62);
   P.wallT = (P.wallT || 0) - dt;
-  if (P.onGround) { P.lastWall = null; P.wallRunT = 1.1; P.hops = 0; }
-  if (P.mantleT > 0) {
-    P.mantleT -= dt; const k = 1 - Math.max(0, P.mantleT) / 0.24;
+  if (P.onGround) { P.lastWall = null; P.wallRunT = 1.4; P.hops = 0; P.wallRunStarted = false; }
+  if (P.pk) { P.pk.t += dt; if (P.pk.t >= P.pk.dur) P.pk = null; }   // parkour move animation clock
+  if (P.vaultT > 0) {   // vaulting over low cover: a scripted hop with a hand planted on top
+    P.vaultT -= dt; const k = 1 - Math.max(0, P.vaultT) / P.vaultDur;
+    P.pos.x = lerp(P.vaultA.x, P.vaultB.x, k); P.pos.z = lerp(P.vaultA.z, P.vaultB.z, k);
+    P.pos.y = lerp(P.vaultA.y, P.vaultB.y, k) + Math.sin(Math.PI * k) * (P.vaultH + 0.25);
+    P.vel.set(P.vaultV.x, 0, P.vaultV.z);
+    if (P.vaultT <= 0) { P.onGround = true; P.landV += 0.4; sfx('step', 0.7); }
+  } else if (P.mantleT > 0) {
+    P.mantleT -= dt; const k = 1 - Math.max(0, P.mantleT) / P.mantleDur;
     P.pos.y = lerp(P.mantleY0, P.mantleY1, ease(k)) + Math.sin(Math.PI * k) * 0.15;
     P.pos.x = lerp(P.pos.x, P.mantleX, 0.25); P.pos.z = lerp(P.pos.z, P.mantleZ, 0.25); P.vel.set(0, 0, 0);
     if (P.mantleT <= 0) { P.onGround = true; P.landV += 0.8; }
-  } else if (keys.Space && P.onGround) { P.vel.y = 5.4; P.onGround = false; P.slideT = 0; }
+  } else if ((jumpPress || (P.sprint && mz > 0)) && P.onGround && tryVault(mz)) {
+    // vaulted (or climbed) whatever low cover was in front
+  } else if (keys.Space && P.onGround) {
+    if (P.slideT > 0) {   // slide-jump: carry the slide speed into a long, low leap
+      const hs = Math.hypot(P.vel.x, P.vel.z), k = Math.max(1.12, 7.2 / Math.max(1, hs));
+      P.vel.x *= k; P.vel.z *= k; P.vel.y = 5.6; P.pk = { type: 'longjump', t: 0, dur: 0.6 }; sfx('swing', 0.35);
+    } else P.vel.y = 5.4;
+    P.onGround = false; P.slideT = 0;
+  }
   else if (jumpPress && wall && wall.key !== P.lastWall && P.wallT <= 0) {
     // kick off the wall: away from it and up, keeping some momentum
     P.vel.x = wall.n.x * 6.8 + P.vel.x * 0.35; P.vel.z = wall.n.z * 6.8 + P.vel.z * 0.35; P.vel.y = 6.6;
     P.lastWall = wall.key; P.wallT = 0.2; P.wallRunT = Math.max(P.wallRunT, 0.6); P.hops = (P.hops || 0) + 1;
+    { const wr = wall.n.x * _rt.x + wall.n.z * _rt.z;   // which side the wall was on (for the push-off leg)
+      P.pk = { type: P.hops >= 2 ? 'wallflip' : 'wallhop', t: 0, dur: P.hops >= 2 ? 0.62 : 0.42, side: wr > 0 ? -1 : 1, back: (wall.n.x * _fw.x + wall.n.z * _fw.z) > 0.3 }; }
     sfx('step', 0.9); sfx('swing', 0.4); P.landV -= 1.2;
     emit(new V3(P.pos.x - wall.n.x * 0.4, P.pos.y + 0.6, P.pos.z - wall.n.z * 0.4), 8, 0x9a948a, 2, 0.05, 0.5, 4);
     if (P.hops >= 2) popup('WALL HOP x' + P.hops);
@@ -3579,21 +3821,31 @@ function updatePlayer(dt) {
   const along = wall ? Math.abs(P.vel.x * wall.n.x + P.vel.z * wall.n.z) : 9;
   if (wall && mz > 0 && P.vel.y < 4 && P.wallRunT > 0 && along < 3 && Math.hypot(P.vel.x, P.vel.z) > 3) {
     P.wallRun = Math.sign(_fw.x * wall.n.z - _fw.z * wall.n.x) || 1; P.wallRunT -= dt;
+    if (!P.wallRunStarted) { P.wallRunStarted = true; P.vel.y = Math.max(P.vel.y, 2.2); sfx('step', 0.6); }   // catch the wall with a small lift
     if (P.vel.y < -0.5) P.vel.y = -0.5;
+    if (Math.random() < dt * 10) emit(new V3(P.pos.x - wall.n.x * 0.35, P.pos.y + 0.2, P.pos.z - wall.n.z * 0.35), 1, 0x9a948a, 0.8, 0.04, 0.4, 2);
     P.vel.x -= wall.n.x * 2 * dt; P.vel.z -= wall.n.z * 2 * dt;
     if (Math.random() < dt * 14) sfx('step', 0.35);
   } else P.wallRun = 0;
   if (!(P.mantleT > 0)) P.vel.y -= (P.wallRun ? 2.5 : 15) * dt;
   P.pos.addScaledVector(P.vel, dt);
   const gy = playerGround(P.pos.x, P.pos.z, P.pos.y);
-  if (P.pos.y <= gy && !(P.mantleT > 0)) { if (!P.onGround && P.vel.y < -2) P.landV += clamp(-P.vel.y * 0.35, 0, 3); P.pos.y = gy; P.vel.y = 0; P.onGround = true; } else if (P.pos.y > gy + 0.2) P.onGround = false;
+  if (P.pos.y <= gy && !(P.mantleT > 0) && !(P.vaultT > 0)) {
+    if (!P.onGround && P.vel.y < -2) {
+      const hs = Math.hypot(P.vel.x, P.vel.z);
+      if (P.vel.y < -8 && hs > 2.5 && mz > 0) { P.pk = { type: 'roll', t: 0, dur: 0.55 }; P.landV += 0.4; sfx('slide', 0.6); }   // roll out of it, keep the speed
+      else P.landV += clamp(-P.vel.y * 0.35, 0, 3);
+    }
+    P.pos.y = gy; P.vel.y = 0; P.onGround = true;
+  } else if (P.pos.y > gy + 0.2) P.onGround = false;
   // mantle: jump at something low (a car) and climb on top
-  if (!P.onGround && !(P.mantleT > 0) && mz > 0) {
+  if (!P.onGround && !(P.mantleT > 0) && !(P.vaultT > 0) && mz > 0) {
     const ahead = new V3(P.pos.x + _fw.x * 0.6, 0, P.pos.z + _fw.z * 0.6);
     for (const c of colliders) {
-      if (c.y1 > 2.4 || P.pos.y > c.y1 - 0.05 || P.pos.y < c.y1 - 1.5) continue;
+      if (c.y1 > 2.6 || P.pos.y > c.y1 - 0.05 || P.pos.y < c.y1 - 1.9) continue;
       if (ahead.x > c.x0 && ahead.x < c.x1 && ahead.z > c.z0 && ahead.z < c.z1) {
-        P.mantleT = 0.24; P.mantleY0 = P.pos.y; P.mantleY1 = c.y1;
+        const h = c.y1 - P.pos.y; P.mantleDur = 0.22 + 0.18 * h; P.mantleT = P.mantleDur; P.mantleY0 = P.pos.y; P.mantleY1 = c.y1;
+        P.pk = { type: h > 1.0 ? 'climb' : 'mantle', t: 0, dur: P.mantleDur };
         P.mantleX = clamp(P.pos.x + _fw.x * 0.9, c.x0 + 0.2, c.x1 - 0.2); P.mantleZ = clamp(P.pos.z + _fw.z * 0.9, c.z0 + 0.2, c.z1 - 0.2);
         sfx('step', 0.8); break;
       }
@@ -3632,6 +3884,15 @@ function updatePlayer(dt) {
     if (P.throwT > 0.55) P.throwT = -1;
   }
   animHero(dt);
+  { // flips / rolls / leans from the parkour pose, pivoting around the middle of the body
+    if (!P.pkRot && Math.abs(P.pkRotS || 0) > Math.PI) P.pkRotS -= Math.sign(P.pkRotS) * Math.PI * 2;   // a finished flip is already upright: don't unwind it
+    P.pkRotS = lerp(P.pkRotS || 0, P.pkRot || 0, P.pk && (P.pk.type === 'roll' || P.pk.type === 'wallflip') ? 1 : 1 - Math.exp(-14 * dt));
+    P.pkRollS = lerp(P.pkRollS || 0, P.pkRoll || 0, 1 - Math.exp(-12 * dt));
+    if (Math.abs(P.pkRotS) > 1e-3 || Math.abs(P.pkRollS) > 1e-3) {
+      m.rotation.set(P.pkRotS, P.yaw, P.pkRollS, 'YXZ');
+      const piv = 0.85 * m.scale.y; _dcO.set(0, piv, 0).applyEuler(m.rotation); m.position.y += piv - _dcO.y; m.position.x -= _dcO.x; m.position.z -= _dcO.z;
+    } else m.rotation.set(0, P.yaw, 0, 'YXZ');
+  }
   m.updateMatrixWorld(true);
   const rh = P.rig.handR.bone;
   rh.getWorldPosition(P.hand); rh.getWorldQuaternion(P.handQ);
@@ -3782,6 +4043,7 @@ function animHero(dt, who) {
   poseV(r, 'upper_armR', arms.uaR); poseV(r, 'forearmR', arms.faR);
   poseV(r, 'upper_armL', arms.uaL); poseV(r, 'forearmL', arms.faL);
   if (r.torso) r.torso.ty = r.torso.p0.y - 0.02 * move + (0.028 + 0.03 * run) * A * Math.cos(2 * s) - land * 0.2 - 0.04 * P.airW * tuck - 0.46 * cw - 0.62 * sw;
+  if (!who) { const pkK = parkourPose(P, r, dt); if (pkK) blendK = pkK; }
   blendRig(r, dt, blendK);
 }
 
@@ -4300,7 +4562,7 @@ function stepLegs(ch, dt, o) {
 }
 const zGround = (x, zz) => groundY(x, zz);
 function zombieIK(z, dt) {
-  if (z.dead || z.T.crawl || z.state === 'rise' || z.state === 'down') { z.stepW = 0; z.steps = null; z._pPh = z.phase; return; }
+  if (z.dead || z.T.crawl || z.T.feral || z.state === 'rise' || z.state === 'down' || z.state === 'pounce') { z.stepW = 0; z.steps = null; z._pPh = z.phase; return; }
   const moving = z.state === 'walk' && (z.animMove || 0) > 0.5 && !(z.stumble > 0) && !(z.legHit > 0);
   const stepped = stepLegs(z, dt, { root: z.root, moving, yaw: z.yaw, vel: z._vel, ground: zGround, lift: z.T.run ? 0.2 : 0.11, hipW: 0.11, drag: sg => z.limpSide === sg ? z.limp : 0 });
   if (!stepped) plantFeet(z, z.rig, z.root, dt, { yaw: z.yaw, feetY: 0, ground: zGround, lock: false, stance: () => false });
@@ -4425,7 +4687,7 @@ const MP = {
   send() {},
 };
 let ZID = 0;
-const ZT_LIST = Object.keys(ZTYPES), ST_LIST = ['rise', 'walk', 'attack', 'down', 'dead', 'spit'];
+const ZT_LIST = Object.keys(ZTYPES), ST_LIST = ['rise', 'walk', 'attack', 'down', 'dead', 'spit', 'pounce'];
 const PCOLORS = [0x1d4fd0, 0xd03a1d, 0x1da84f, 0xd0a81d, 0x8a2dd0, 0x1dc0c8, 0xd01d8a, 0xeeeeee];
 const r2 = v => Math.round(v * 100) / 100;
 const zById = id => zombies.find(z => z.id === id);
@@ -4825,6 +5087,7 @@ const ZINFO = {
   spitter: { name: 'Spitter', threat: 3, wave: 3, speed: 'slow', notes: 'Keeps its distance and lobs glowing acid. The puddle keeps burning for a few seconds.', tip: "Close the gap or break line of sight. Don't stand in the green." },
   bloater: { name: 'Bloater', threat: 3, wave: 3, speed: 'slow', notes: 'Swollen, glowing pustules. Bursts when it dies or when it gets close.', tip: 'Shoot it from range. The blast hurts other zombies too.' },
   armored: { name: 'Riot zombie', threat: 3, wave: 4, speed: 'medium', notes: 'Police helmet and vest. Body shots spark off the armor.', tip: 'First headshot knocks the helmet off. Then go for the head again.' },
+  feral: { name: 'Feral', threat: 3, wave: 3, speed: 'blinding', notes: 'Pale and skinny. Gallops on all fours, then shrieks and leaps at you from a few metres away.', tip: 'Strafe sideways when it leaps, it can\'t turn in the air. Fragile: two pistol rounds.' },
   brute: { name: 'Brute', threat: 4, wave: 4, speed: 'slow', notes: 'Huge and shirtless. Shrugs off hits and never gets knocked down.', tip: 'Shotgun or grenades. Keep moving.' },
   boss: { name: 'TANK', threat: 5, wave: 5, speed: 'medium', notes: 'Twice the size of a man, thousands of HP. Shows up every fifth wave.', tip: 'Grenades and everything you have. Never let it corner you.' },
 };
@@ -4851,6 +5114,7 @@ function takeZombiePhotos() {
     z.root.updateMatrixWorld(true);
     const h = 1.85 * z.T.scale;
     if (z.T.crawl) { cam.position.set(2.5, 1.1, 2.0); cam.lookAt(0, 0.35, 0.95); }
+    else if (z.T.feral) { cam.position.set(1.7, 1.0, 1.9); cam.lookAt(0, 0.55, 0.3); }   // low and close: it's on all fours
     else { const d = h * 1.45; cam.position.set(d * 0.2, h * 0.72, d); cam.lookAt(0, h * 0.64, 0); }   // knees-up evidence photo
     flashL.position.copy(cam.position).add(new V3(0.3, 0.5, 0)); flashL.target.position.set(0, h * 0.5, 0);
     renderer.setRenderTarget(null); renderer.setScissorTest(true); renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H);
