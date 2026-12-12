@@ -2593,7 +2593,8 @@ function zombieHitShapes(z) {
 }
 
 function damageZombie(z, dmg, head, point, dir, melee = false, vis = false) {
-  if (z.dead) return;
+  if (z.dead) { corpseHit(z, dmg, point, dir, melee); return; }
+  z.lastHitDmg = dmg * (melee ? 1.4 : 1);
   if (z.T.armor) {
     if (head && z.helmet) { dmg *= 0.25; popHelmet(z, dir); head = false; }            // helmet takes the first headshot
     else if (!head && z.hipP && point.y > z.hipP.y) { dmg *= 0.45; emit(point, 6, 0xffe08a, 3.5, 0.025, 0.25, 6); sfx('ping', 0.6); }   // vest
@@ -2699,7 +2700,33 @@ function startDeath(z, head, melee, dir, boom) {
   if (type === 'stagger') D.vel.copy(d).multiplyScalar(1.7);
   if (type === 'kneel' || type === 'spin') z.fallDir = -1;
   z.kb.set(0, 0, 0);
+  // ---- dynamic: the body keeps the speed it had, plus the shove of the killing blow ----
+  const force = D.force = clamp((z.lastHitDmg || 40) / 40, 0.5, 2.6) * (boom ? 1.8 : 1) * resist;
+  D.speed = clamp(0.85 + 0.12 * force + rand(-0.08, 0.08), 0.8, 1.4);     // big hits drop them faster
+  const v = z._vel || _v0, hd = d.clone().setY(0);
+  D.mom = new V3(v.x * 0.9, 0, v.z * 0.9).addScaledVector(hd, 0.9 * force);
+  const momFwd = D.mom.x * fwd.x + D.mom.z * fwd.z;
+  if (!ROLL_TYPES.has(type) && type !== 'blown' && type !== 'limp' && Math.abs(momFwd) > 1.4) z.fallDir = momFwd > 0 ? -1 : 1;   // running forward: it pitches forward
+  if (type === 'blown' || type === 'slide' || type === 'stagger') { D.vel.add(new V3(v.x * 0.7, 0, v.z * 0.7)); D.mom.set(0, 0, 0); }
+  if (type === 'blown') D.tumble = (Math.random() < 0.5 ? -1 : 1) * (boom ? rand(9, 14) : rand(2.5, 5));   // explosions send them end over end
+  D.flip = 0;
+  // the hit snaps the body around before it drops
+  z.J.chestPV += rand(4, 7) * force * (Math.random() < 0.5 ? -1 : 1); z.J.headV += rand(5, 10) * force * (head ? 1.6 : 1); z.J.rollV += rand(-4, 4) * force;
   chooseFallRoom(z);
+}
+// shooting a body that's already down: it jerks where it's hit, slides a little and bleeds
+function corpseHit(z, dmg, point, dir, melee) {
+  const D = z.death; if (!D || !point) return;
+  const k = clamp(dmg / 30, 0.3, 2.2) * (melee ? 1.5 : 1);
+  let best = 'chestP', bd = 9;
+  for (const [bone, key] of [['head', 'head'], ['chest', 'chestP'], ['handL', 'armL'], ['handR', 'armR'], ['footL', 'legL'], ['footR', 'legR'], ['hips', 'belly']]) {
+    if (!z.rig[bone]) continue; z.rig[bone].bone.getWorldPosition(_cp2); const dd = _cp2.distanceTo(point); if (dd < bd) { bd = dd; best = key; }
+  }
+  const sg = Math.random() < 0.5 ? -1 : 1;
+  z.J[best + 'V'] += sg * rand(9, 16) * k; z.J.chestPV += sg * rand(2, 5) * k; z.J.rollV += rand(-2, 2) * k;
+  if (dir) { D.mom ||= new V3(); D.mom.x += dir.x * 0.7 * k; D.mom.z += dir.z * 0.7 * k; D.shoved = (D.shoved || 0) + 1; }
+  bloodSpray(point.clone(), dir ? dir.clone().negate().setY(0.6).normalize() : new V3(0, 1, 0), Math.round(4 + 4 * k), 1.6, 0.8, 0.014);
+  if (D.t > 14) D.t = 13;   // being shot keeps it around a little longer
 }
 // ---- deaths respect the world: bodies land where there is room, rest against walls, cars and curbs, and slump down them ----
 const _dcQ = new THREE.Quaternion(), _dcE = new THREE.Euler(0, 0, 0, 'YXZ'), _dcP = new V3(), _dcO = new V3();
@@ -2735,6 +2762,7 @@ function chooseFallRoom(z) {
 }
 function deathImpact(z, k) {
   const D = z.death, s = z.T.scale;
+  for (const j of ['armL', 'armR', 'legL', 'legR', 'head', 'chestP', 'belly']) z.J[j + 'V'] += rand(5, 13) * k * (D.force ? 0.6 + 0.4 * D.force : 1) * (Math.random() < 0.5 ? -1 : 1);   // everything flops on impact
   z.rig.chest.bone.getWorldPosition(_cp2);
   const vol = distVol(z.root.position, 30);
   sfx('thud', vol * k);
@@ -2757,12 +2785,20 @@ function deathCollide(z, p) {
 }
 function updateDeath(z, dt) {
   const D = z.death, p = z.root.position, s = z.T.scale;
-  D.t += dt; const t = D.t, gy = groundY(p.x, p.z);
+  D.t += dt * (D.fell ? 1 : (D.speed || 1)); const t = D.t, gy = groundY(p.x, p.z);
+  // momentum: the body keeps sliding the way it was going (or was shoved), slowing hard once it's on the ground
+  if (D.mom && D.mom.lengthSq() > 1e-4) {
+    p.addScaledVector(D.mom, dt); D.mom.multiplyScalar(Math.exp(-(D.fell ? 5.5 : 1.8) * dt));
+    collideCircle(p, 0.3 * s);
+    if (D.fell && D.mom.length() > 0.8 && Math.random() < dt * 20) addSplat(p.clone(), _Y, rand(0.1, 0.2), D.mom, 2);   // smeared along the ground
+  }
+  // falling: arms flail for balance on the way down
+  if (!D.fell && t > 0.15 && Math.random() < dt * 9) { const k = pick(['armL', 'armR', 'armL', 'armR', 'head', 'legL', 'legR']); z.J[k + 'V'] += rand(4, 9) * (Math.random() < 0.5 ? -1 : 1) * (D.force || 1); }
   let pitch = 0, roll = 0;
   switch (D.type) {
     case 'blown':
       if (!D.landed) {
-        D.vel.y -= 15 * dt; p.addScaledVector(D.vel, dt); z.yaw += D.spin * dt;
+        D.vel.y -= 15 * dt; p.addScaledVector(D.vel, dt); z.yaw += D.spin * dt; D.flip += (D.tumble || 0) * dt;
         deathCollide(z, p);
         if (p.y <= gy && D.vel.y < 0) {
           p.y = gy;
@@ -2824,8 +2860,9 @@ function updateDeath(z, dt) {
   D.lean = D.room < 0.8;
   // hits the ground (or comes to rest against something): thud, blood, a little bounce
   if (!D.fell && rawDone) { D.fell = true; D.fellT = t; if (D.type !== 'blown') deathImpact(z, D.room < 0.8 ? 0.5 : 0.9); }
-  if (D.fell) { const u = t - D.fellT, b = Math.sin(u * 18) * 0.09 * Math.exp(-u * 6); if (roll > 0) roll += b; else pitch += b; }
-  z.root.rotation.x = -pitch * z.fallDir;
+  if (D.fell) { const u = t - D.fellT, b = Math.sin(u * 18) * 0.09 * (0.6 + 0.4 * (D.force || 1)) * Math.exp(-u * 6); if (roll > 0) roll += b; else pitch += b; }
+  if (D.flip && (D.landed || D.type !== 'blown')) { const target = Math.round(D.flip / (Math.PI * 2)) * Math.PI * 2; D.flip = lerp(D.flip, target, 1 - Math.exp(-14 * dt)); if (Math.abs(D.flip - target) < 0.01) D.flip = 0; }
+  z.root.rotation.x = -(pitch + (D.flip || 0)) * z.fallDir;
   z.root.rotation.z = roll * D.side;
   z.root.rotation.y = z.yaw;
   // headless: blood pumps from the neck
